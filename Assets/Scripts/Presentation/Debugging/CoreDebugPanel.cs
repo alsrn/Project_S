@@ -3,7 +3,9 @@ using System.Linq;
 using ProjectS.Core;
 using ProjectS.Core.Actions;
 using ProjectS.Core.Diagnostics;
+using ProjectS.Core.Display;
 using ProjectS.Core.State;
+using ProjectS.Presentation.Playback;
 using UnityEngine;
 
 namespace ProjectS.Presentation.Debugging
@@ -15,15 +17,20 @@ namespace ProjectS.Presentation.Debugging
     /// </summary>
     public sealed class CoreDebugPanel : MonoBehaviour
     {
-        [Tooltip("행동 하나의 연출 시간(초). 이 시간이 지나야 필수 연출 경계에 도달해 원본에 반영된다")]
-        [SerializeField, Min(0f)] private float playbackSeconds = 1f;
+        [Tooltip("연출 단계 길이(초). 휘두르기 → 명중(상태 변화마다) → 복귀가 끝나는 순간이 필수 연출 경계이고, 그때 원본에 반영된다. 잔광은 경계 뒤에도 이어진다")]
+        [SerializeField] private PlaybackTiming timing = new PlaybackTiming();
+
+        [Tooltip("행동 하나의 최대 재생 시간(초). 연출이 이 시간 안에 경계에 닿지 않으면 경계를 강제로 열고 에러를 남긴다")]
+        [SerializeField, Min(0.1f)] private float maxPlaybackSeconds = 10f;
 
         private const int StrikeDamage = 4;
         private const int StrikeCost = 2;
 
         private readonly List<string> messages = new List<string>();
-        private TimedPresenter presenter;
+        private StagedPresenter presenter;
+        private BoundaryWatchdog watchdog;
         private ActionManager manager;
+        private BattleDisplay display;
         private UnitId attacker;
         private UnitId target;
         private Vector2 scroll;
@@ -32,8 +39,9 @@ namespace ProjectS.Presentation.Debugging
 
         private void Update()
         {
-            presenter.SecondsPerAction = playbackSeconds;
             presenter.Advance(Time.deltaTime);
+            watchdog.MaxSeconds = maxPlaybackSeconds;
+            watchdog.Advance(Time.deltaTime);
             manager.Update();
         }
 
@@ -46,8 +54,11 @@ namespace ProjectS.Presentation.Debugging
             setup.SetResource(ResourceKey.ForTeam(ResourceKind.Sp, Team.Player), 10);
             setup.SetTurn(Team.Player, 1);
 
-            presenter = new TimedPresenter { SecondsPerAction = playbackSeconds };
-            manager = new ActionManager(setup.Build(), new SeededRandom(1), null, presenter, new UnityBattleLog());
+            var log = new UnityBattleLog();
+            presenter = new StagedPresenter(() => timing, Add);
+            watchdog = new BoundaryWatchdog(presenter, log) { MaxSeconds = maxPlaybackSeconds };
+            manager = new ActionManager(setup.Build(), new SeededRandom(1), null, watchdog, log);
+            display = new BattleDisplay(manager, NumberRules.Default);
             manager.ActionFinished += n =>
                 Add($"반영: {n.Action} {n.Action.Status} — {string.Join(" / ", n.AppliedChanges)}" +
                     (n.Cancelled.Count > 0 ? $" (취소 {string.Join(",", n.Cancelled)})" : ""));
@@ -95,22 +106,23 @@ namespace ProjectS.Presentation.Debugging
             if (GUILayout.Button("전투 초기화")) ResetBattle();
 
             GUILayout.Space(8);
-            var current = manager.Observe(Team.Player).State;
-            var projected = manager.Project(Team.Player).State;
-            GUILayout.Label("유닛 HP — 현재(원본 기준) / 예상(미반영 행동 포함)");
-            foreach (var u in current.Units.All)
+            // 화면 값은 표시 창구로만 읽는다 (설계서 4.4)
+            var snapshot = display.Snapshot(Team.Player);
+            GUILayout.Label("유닛 HP — 현재 / 예상(예약된 행동이 모두 실행됐다고 가정)");
+            foreach (var u in snapshot.Units)
             {
-                var p = projected.Units.Get(u.Id);
-                GUILayout.Label($"  {u} [{u.Team}]  {u.Hp.FloorToLong()} / 예상 {p.Hp.FloorToLong()}" +
-                                (u.IsDefeated ? "  (쓰러짐)" : p.IsDefeated ? "  (예상: 쓰러짐)" : ""));
+                GUILayout.Label($"  {u.Name} [{u.Team}]  {u.Hp}/{u.MaxHp}" +
+                                (u.HasPendingChange ? $"  → 예상 {u.ProjectedHp}" : "") +
+                                (u.IsDefeated ? "  (쓰러짐)" : u.ProjectedDefeated ? "  (예상: 쓰러짐)" : ""));
             }
 
-            var sp = current.Resources.Get(ResourceKey.ForTeam(ResourceKind.Sp, Team.Player));
+            var sp = snapshot.GetResource(ResourceKey.ForTeam(ResourceKind.Sp, Team.Player));
             GUILayout.Label($"SP 현재 {sp.Current}, 예약 {sp.Reserved}, 사용 가능 {sp.Available}");
 
             var scheduler = manager.Scheduler;
-            GUILayout.Label($"재생 중: {scheduler.Playing?.ToString() ?? "-"}   " +
-                            $"Queue: {string.Join(", ", scheduler.Queued.Select(a => a.ToString()))}");
+            GUILayout.Label($"Queue: {string.Join(", ", scheduler.Queued.Select(a => a.ToString()))}");
+            foreach (var view in presenter.Views)
+                GUILayout.Label($"재생: {view.Action}  [{view.Stage}]" + (view.BoundaryReached ? "  (경계 지남)" : ""));
 
             GUILayout.Space(8);
             scroll = GUILayout.BeginScrollView(scroll);

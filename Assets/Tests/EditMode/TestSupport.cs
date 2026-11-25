@@ -151,9 +151,30 @@ namespace ProjectS.Core.Tests
     /// <summary>반응 지점 호출 횟수를 센다. 테스트 계측용이라 예외적으로 필드를 둔다.</summary>
     internal sealed class CountingPassive : PassiveBehavior
     {
+        public int DamageDealtCalls;
         public int DamageTakenCalls;
+        public int DefeatedCalls;
+        public readonly List<string> Calls = new List<string>();
         public override string Id => "counting";
-        public override void AfterDamageTaken(RuleContext ctx, UnitId owner, DamageEvent e) => DamageTakenCalls++;
+
+        public override void AfterDamageDealt(RuleContext ctx, UnitId owner, DamageEvent e)
+        {
+            DamageDealtCalls++;
+            Calls.Add($"피해를 준 후:{owner}");
+        }
+
+        public override void AfterDamageTaken(RuleContext ctx, UnitId owner, DamageEvent e)
+        {
+            DamageTakenCalls++;
+            Calls.Add($"피해를 받은 후:{owner}");
+        }
+
+        public override void OnDefeated(RuleContext ctx, UnitId owner, UnitId defeated, UnitId cause)
+        {
+            if (owner != defeated) return;
+            DefeatedCalls++;
+            Calls.Add($"사망:{owner}");
+        }
     }
 
     internal sealed class ModifierPassive : PassiveBehavior

@@ -53,6 +53,32 @@ namespace ProjectS.Core.Tests
         }
 
         [Test]
+        public void LethalDamage_SkipsVictimDamageTaken_OnlyDeathFires_AfterAttackerReaction()
+        {
+            var b = TestBattle.Create(enemyHp: 5, allyPassives: new[] { "counting" }, enemyPassives: new[] { "counting" });
+            var counter = new CountingPassive();
+            var ctx = new RuleContext(b.State, RuleMode.Actual, new SeededRandom(1), new PassiveCatalog(new PassiveBehavior[] { counter }),
+                new RecordingLog());
+
+            UnitState.ApplyDamage(ctx, b.Enemy1, Fixed.FromInt(5), new DamageInfo(b.Ally1));
+
+            CollectionAssert.AreEqual(new[] { $"피해를 준 후:{b.Ally1}", $"사망:{b.Enemy1}" }, counter.Calls);
+        }
+
+        [Test]
+        public void NonLethalDamage_AttackerReactionThenVictimDamageTaken()
+        {
+            var b = TestBattle.Create(enemyHp: 10, allyPassives: new[] { "counting" }, enemyPassives: new[] { "counting" });
+            var counter = new CountingPassive();
+            var ctx = new RuleContext(b.State, RuleMode.Actual, new SeededRandom(1), new PassiveCatalog(new PassiveBehavior[] { counter }),
+                new RecordingLog());
+
+            UnitState.ApplyDamage(ctx, b.Enemy1, Fixed.FromInt(4), new DamageInfo(b.Ally1));
+
+            CollectionAssert.AreEqual(new[] { $"피해를 준 후:{b.Ally1}", $"피해를 받은 후:{b.Enemy1}" }, counter.Calls);
+        }
+
+        [Test]
         public void SimultaneousReactions_ActingTeamFirst_ThenDeployOrder()
         {
             var setup = new BattleSetup(4, 4);

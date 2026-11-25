@@ -50,8 +50,10 @@ namespace ProjectS.Core.Tests
             var passives = new PassiveCatalog(new PassiveBehavior[] { counter });
 
             var ctx = Actual(b.State, passives);
-            UnitState.ApplyDamage(ctx, b.Enemy1, Fixed.FromInt(15), new DamageInfo(b.Ally1));
+            UnitState.ApplyDamage(ctx, b.Enemy1, Fixed.FromInt(4), new DamageInfo(b.Ally1));
+            UnitState.ApplyDamage(ctx, b.Enemy2, Fixed.FromInt(15), new DamageInfo(b.Ally1));
             Assert.AreEqual(1, counter.DamageTakenCalls);
+            Assert.AreEqual(1, counter.DefeatedCalls);
 
             var log = new RecordingLog();
             int mismatches = ResultApplier.Apply(b.State, ctx.Bundle, log);
@@ -59,6 +61,7 @@ namespace ProjectS.Core.Tests
             Assert.AreEqual(0, mismatches);
             CollectionAssert.IsEmpty(log.Errors);
             Assert.AreEqual(1, counter.DamageTakenCalls, "문 2 는 반응 지점을 다시 호출하지 않는다");
+            Assert.AreEqual(1, counter.DefeatedCalls, "문 2 는 사망 반응도 다시 호출하지 않는다");
             DeepGraph.AssertSameValues(ctx.State, b.State);
         }
 

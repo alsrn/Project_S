@@ -31,6 +31,25 @@ namespace ProjectS.Core
         /// <summary>표기용 정수. 소수점 이하 버림 (음수는 더 작은 쪽).</summary>
         public long FloorToLong() => Raw >= 0 ? Raw / Scale : -((-Raw + Scale - 1) / Scale);
 
+        /// <summary>정수로 바꾼다. 어느 방식을 쓸지는 호출하는 쪽이 규칙 설정(NumberRules)에서 받는다.</summary>
+        public long ToLong(RoundingMode mode)
+        {
+            switch (mode)
+            {
+                case RoundingMode.Floor:
+                    return FloorToLong();
+                case RoundingMode.Ceiling:
+                    return -(-this).FloorToLong();
+                case RoundingMode.TowardZero:
+                    return Raw / Scale;
+                case RoundingMode.HalfAwayFromZero:
+                    long half = Scale / 2;
+                    return Raw >= 0 ? (Raw + half) / Scale : -((-Raw + half) / Scale);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(mode), mode, null);
+            }
+        }
+
         public static Fixed Min(Fixed a, Fixed b) => a.Raw <= b.Raw ? a : b;
         public static Fixed Max(Fixed a, Fixed b) => a.Raw >= b.Raw ? a : b;
 

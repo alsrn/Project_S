@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ProjectS.Core.Actions;
+using ProjectS.Core.State;
+
+namespace ProjectS.Core.Display
+{
+    /// <summary>화면에 보여줄 유닛 값. 현재 값과, 예약된 행동이 모두 실행됐다고 가정한 예상 값을 나란히 담는다.</summary>
+    public readonly struct UnitDisplay
+    {
+        public readonly UnitId Id;
+        public readonly string Name;
+        public readonly Team Team;
+        public readonly long MaxHp;
+        public readonly long Hp;
+        public readonly long ProjectedHp;
+        public readonly bool IsDefeated;
+        public readonly bool ProjectedDefeated;
+        public readonly GridCoord? Position;
+        public readonly GridCoord? ProjectedPosition;
+
+        internal UnitDisplay(UnitId id, string name, Team team, long maxHp, long hp, long projectedHp, bool isDefeated,
+            bool projectedDefeated, GridCoord? position, GridCoord? projectedPosition)
+        {
+            Id = id;
+            Name = name;
+            Team = team;
+            MaxHp = maxHp;
+            Hp = hp;
+            ProjectedHp = projectedHp;
+            IsDefeated = isDefeated;
+            ProjectedDefeated = projectedDefeated;
+            Position = position;
+            ProjectedPosition = projectedPosition;
+        }
+
+        /// <summary>예상 값이 현재 값과 다른지 (UI 가 '예상' 표시를 붙일지 정할 때).</summary>
+        public bool HasPendingChange =>
+            Hp != ProjectedHp || IsDefeated != ProjectedDefeated || !Nullable.Equals(Position, ProjectedPosition);
+    }
+
+    /// <summary>화면에 보여줄 자원 값. 예약분은 Commit 때 이미 원본에 잡혀 있으므로 Available 이 '예약 결과를 가정한' 값이다.</summary>
+    public readonly struct ResourceDisplay
+    {
+        public readonly ResourceKey Key;
+        public readonly int Current;
+        public readonly int Reserved;
+
+        internal ResourceDisplay(ResourceKey key, int current, int reserved)
+        {
+            Key = key;
+            Current = current;
+            Reserved = reserved;
+        }
+
+        public int Available => Current - Reserved;
+    }
+
+    /// <summary>한 시점에 한 진영이 볼 수 있는 표시 값 전체. 한 프레임에 한 번 받아서 여러 곳에 그린다.</summary>
+    public sealed class DisplaySnapshot
+    {
+        private readonly Dictionary<UnitId, UnitDisplay> units;
+        private readonly Dictionary<ResourceKey, ResourceDisplay> resources;
+
+        public Team Viewer { get; }
+        public IReadOnlyList<UnitDisplay> Units { get; }
+        public IReadOnlyList<ResourceDisplay> Resources { get; }
+
+        internal DisplaySnapshot(Team viewer, List<UnitDisplay> units, List<ResourceDisplay> resources)
+        {
+            Viewer = viewer;
+            Units = units.AsReadOnly();
+            Resources = resources.AsReadOnly();
+            this.units = units.ToDictionary(u => u.Id);
+            this.resources = resources.ToDictionary(r => r.Key);
+        }
+
+        public bool TryGetUnit(UnitId id, out UnitDisplay unit) => units.TryGetValue(id, out unit);
+
+        public ResourceDisplay GetResource(ResourceKey key) =>
+            resources.TryGetValue(key, out var r) ? r : new ResourceDisplay(key, 0, 0);
+    }
+
+    /// <summary>
+    /// UI 표시 창구 (설계서 4.4). UI 는 장부를 직접 읽지 않고 이 창구 하나로 '화면에 보여줄 값'을 받는다.
+    ///
+    /// - [확정] 수치 표기 규칙(소수점 처리, 12.4)은 여기 한 곳에서 한다. 방식은 NumberRules.Display.
+    /// - [잠정] 현재 값은 원본 장부의 값(그 진영의 관측 장부)을 그대로 돌려준다.
+    ///   그래서 UI 값은 필수 연출 경계에서 바뀐다 (4.3 표).
+    /// - [재검토 조건] 다단 히트처럼 한 행동 안에서 값이 여러 번 바뀌는 연출이 생기면
+    ///   CurrentSource 만 '연출이 명중 순간에 넘겨준 값'으로 바꾼다. UI 쪽 코드는 바꾸지 않는다.
+    /// - 예상 값은 예상 장부(5장) 기준이다.
+    /// </summary>
+    public sealed class BattleDisplay
+    {
+        private readonly ActionManager manager;
+        private readonly NumberRules numbers;
+
+        public BattleDisplay(ActionManager manager, NumberRules numbers = null)
+        {
+            this.manager = manager ?? throw new ArgumentNullException(nameof(manager));
+            this.numbers = numbers ?? NumberRules.Default;
+        }
+
+        public DisplaySnapshot Snapshot(Team viewer)
+        {
+            var current = CurrentSource(viewer);
+            var projected = manager.Project(viewer).State;
+
+            var units = new List<UnitDisplay>();
+            foreach (var u in current.Units.All)
+            {
+                var p = projected.Units.TryGet(u.Id, out var pu) ? pu : u;
+                units.Add(new UnitDisplay(u.Id, u.ToString(), u.Team,
+                    numbers.ToDisplay(u.BaseStats.MaxHp), numbers.ToDisplay(u.Hp), numbers.ToDisplay(p.Hp),
+                    u.IsDefeated, p.IsDefeated, PositionOf(current, u.Id), PositionOf(projected, u.Id)));
+            }
+
+            var resources = current.Resources.All
+                .Select(pair => new ResourceDisplay(pair.Key, pair.Value.Current, pair.Value.Reserved))
+                .ToList();
+
+            return new DisplaySnapshot(viewer, units, resources);
+        }
+
+        /// <summary>현재 값의 출처. 바꿀 곳은 여기 하나다 (4.4 재검토 조건).</summary>
+        private BattleState CurrentSource(Team viewer) => manager.Observe(viewer).State;
+
+        private static GridCoord? PositionOf(BattleState state, UnitId id) =>
+            state.Grid.TryGetPosition(id, out var pos) ? pos : (GridCoord?)null;
+    }
+}

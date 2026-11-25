@@ -16,7 +16,7 @@ namespace ProjectS.Core.Rules
 
     /// <summary>
     /// 유닛 기록의 소유 로직.
-    /// 문 1 (규칙 경유): ApplyDamage → (피해 반응 지점) → HP 0 이면 Defeat → 점유 해제 → (사망 반응 지점).
+    /// 문 1 (규칙 경유): ApplyDamage → (피해를 준 후) → HP 0 이면 Defeat → 점유 해제 → (사망), 아니면 (피해를 받은 후).
     /// 문 2 (결과 반영): Write* — 변화를 적기만 한다.
     /// </summary>
     public static class UnitState
@@ -41,12 +41,15 @@ namespace ProjectS.Core.Rules
             var applied = Fixed.Min(amount, unit.Hp);
             ctx.Emit(new UnitHpChanged(target, -applied));
 
+            // 피해와 사망의 순서 (CLAUDE.md 「v3 반영 전 변경」, 12.3):
+            // 공격자의 '피해를 준 후'가 먼저(12.5 행동한 쪽 먼저). 그 피해로 죽으면 피해자의 '피해를 받은 후'는 건너뛰고
+            // '사망'만 발동한다. 살아남으면 '피해를 받은 후'가 발동한다 — 공격에 딸린 상태이상은 그 뒤에 적용한다.
+            // 사망 여부는 공격자 반응까지 끝난 시점의 HP 로 본다 (그 사이 다른 효과가 HP 를 바꿀 수 있다).
             var damage = new DamageEvent(info.Attacker, target, applied);
             PassiveRunner.AfterDamageDealt(ctx, damage);
-            PassiveRunner.AfterDamageTaken(ctx, damage);
 
-            // TODO(설계서 12.3): 반응 지점과 사망 판정의 순서는 패시브 초안을 받은 뒤 게임디자인과 확인한다.
             if (!unit.IsDefeated && IsLethal(unit.Hp)) Defeat(ctx, target, info.Attacker);
+            else if (!unit.IsDefeated) PassiveRunner.AfterDamageTaken(ctx, damage);
             return applied;
         }
 

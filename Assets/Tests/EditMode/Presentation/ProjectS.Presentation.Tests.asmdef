@@ -1,0 +1,25 @@
+{
+    "name": "ProjectS.Presentation.Tests",
+    "rootNamespace": "ProjectS.Presentation.Tests",
+    "references": [
+        "ProjectS.Core",
+        "ProjectS.Presentation",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

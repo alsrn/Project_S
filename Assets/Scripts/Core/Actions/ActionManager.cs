@@ -104,7 +104,7 @@ namespace ProjectS.Core.Actions
             this.log = log ?? new NullBattleLog();
         }
 
-        /// <summary>그 진영의 관측 장부. TODO(4.4): UI 수치는 별도의 표시 창구를 거쳐 읽는다.</summary>
+        /// <summary>그 진영의 관측 장부. UI 수치는 여기서 직접 읽지 않고 표시 창구(Display.BattleDisplay)를 거친다 (4.4).</summary>
         public ObservedState Observe(Team viewer) => VisibilitySystem.Observe(original, viewer);
 
         /// <summary>그 진영의 예상 장부. 미리보기·후보 표시·적 AI 판단용.</summary>
