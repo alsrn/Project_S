@@ -1,0 +1,35 @@
+using ProjectS.Core.State;
+using ProjectS.Core.Visibility;
+
+namespace ProjectS.Core.Actions
+{
+    /// <summary>
+    /// 검증 계약 (설계서 4.2, 6.1).
+    /// - Validate: 최초 Validate. 예상 장부만 받는다 — 원본 장부를 넘길 수 없다.
+    /// - Revalidate: 실행 직전. 원본 장부로 판단한다. 예약한 비용은 다시 보지 않는다.
+    /// 둘 다 같은 판단 함수(Judge)를 쓴다 (D5).
+    /// </summary>
+    public static class ActionValidator
+    {
+        public static Judgement Validate(ProjectedState projected, ActionRequest request) =>
+            Judge(projected.State, request.Definition, request.Args);
+
+        internal static Judgement Revalidate(BattleState original, ActionInstance instance) =>
+            Judge(original, instance.Definition, instance.Args);
+
+        /// <summary>모든 행동에 공통인 행동 주체 확인 + 행동별 판단.</summary>
+        internal static Judgement Judge(BattleState state, ActionDefinition definition, ActionArgs args)
+        {
+            if (args.Actor.IsValid)
+            {
+                if (!state.Units.TryGet(args.Actor, out var actor)) return Judgement.Fail("행동할 유닛이 없습니다");
+                if (actor.IsDefeated) return Judgement.Fail($"{actor} 는 쓰러진 상태입니다");
+                if (actor.Team != args.Team) return Judgement.Fail($"{actor} 는 {args.Team} 진영이 아닙니다");
+                if (!state.Grid.IsOnGrid(actor.Id)) return Judgement.Fail($"{actor} 는 전장에 없습니다");
+            }
+
+            // TODO(설계서 4.5, 7.2): 현재 턴 진영 확인과 턴 종료 이후 요청 잠금은 턴 기능 단계에서 추가한다.
+            return definition.Judge(state, args);
+        }
+    }
+}

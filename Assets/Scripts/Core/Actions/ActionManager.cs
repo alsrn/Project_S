@@ -1,0 +1,357 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ProjectS.Core.Passives;
+using ProjectS.Core.Rules;
+using ProjectS.Core.State;
+using ProjectS.Core.Visibility;
+
+namespace ProjectS.Core.Actions
+{
+    public readonly struct SubmitResult
+    {
+        public readonly bool Accepted;
+        public readonly ActionId Id;
+        public readonly string Reason;
+
+        private SubmitResult(bool accepted, ActionId id, string reason)
+        {
+            Accepted = accepted;
+            Id = id;
+            Reason = reason;
+        }
+
+        internal static SubmitResult Accept(ActionId id) => new SubmitResult(true, id, null);
+        internal static SubmitResult Reject(string reason) => new SubmitResult(false, ActionId.None, reason);
+
+        public override string ToString() => Accepted ? $"승인 {Id}" : $"거부: {Reason}";
+    }
+
+    /// <summary>알림: 행동 하나가 끝났다 (원본 반영 완료, 또는 실행 전 실패). 확정된 사실만 담는다.</summary>
+    public sealed class ActionFinishedNotice
+    {
+        public ActionInstance Action { get; }
+
+        /// <summary>원본에 반영된 변화 (이전 값·변화량·대상 ID). 실행 전 실패면 비어 있다.</summary>
+        public IReadOnlyList<StateChange> AppliedChanges { get; }
+
+        /// <summary>이 결과로 함께 취소된 Queue 행동</summary>
+        public IReadOnlyList<ActionInstance> Cancelled { get; }
+
+        internal ActionFinishedNotice(ActionInstance action, IReadOnlyList<StateChange> appliedChanges,
+            IReadOnlyList<ActionInstance> cancelled)
+        {
+            Action = action;
+            AppliedChanges = appliedChanges;
+            Cancelled = cancelled;
+        }
+    }
+
+    public sealed class RequestRejectedNotice
+    {
+        public ActionRequest Request { get; }
+        public string Reason { get; }
+
+        internal RequestRejectedNotice(ActionRequest request, string reason)
+        {
+            Request = request;
+            Reason = reason;
+        }
+    }
+
+    /// <summary>
+    /// 행동 처리의 공통 창구 (설계서 3.2, 4.2). 각 단계를 조율할 뿐 피해·경로 같은 개별 계산은 하지 않는다.
+    ///
+    /// Submit: 입력 승인 정책 → 최초 Validate(예상 장부) → Commit(비용 예약) → Queue 등록.
+    /// Update: 다음 행동 Revalidate(원본) → 원본의 사본에서 끝까지 계산 → 연출 재생 →
+    ///         필수 연출 경계에서 원본 반영(문 2) → Queue 취소 반영 → 알림 발행. 이 넷은 같은 시점이다 (4.3).
+    ///
+    /// 원본 장부를 밖으로 내주지 않는다. 화면은 Observe / Project 로 사본을 받는다.
+    /// </summary>
+    public sealed class ActionManager
+    {
+        private readonly BattleState original;
+        private readonly ActionScheduler scheduler = new ActionScheduler();
+        private readonly IRandomSource random;
+        private readonly PassiveCatalog passives;
+        private readonly IActionPresenter presenter;
+        private readonly IBattleLog log;
+
+        private ResultBundle playingBundle;
+        private IPlayback playback;
+
+        /// <summary>
+        /// 알림 (설계서 11.4). UI 갱신·기록 전용이다. 구독자가 없어도, 구독자가 예외를 던져도 전투 결과는 같다.
+        /// 규칙이나 반응 효과를 이 알림으로 구현하지 않는다.
+        /// </summary>
+        public event Action<ActionFinishedNotice> ActionFinished;
+
+        public event Action<RequestRejectedNotice> RequestRejected;
+
+        public ActionScheduler Scheduler => scheduler;
+        public bool IsShutdown { get; private set; }
+
+        /// <summary>플레이테스트용: 이동 연출 중이라 거부한 플레이어 이동 요청 수 (4.5 재검토 근거).</summary>
+        public int RejectedMovesWhilePlaying { get; private set; }
+
+        public ActionManager(BattleState original, IRandomSource random, PassiveCatalog passives = null,
+            IActionPresenter presenter = null, IBattleLog log = null)
+        {
+            this.original = original ?? throw new ArgumentNullException(nameof(original));
+            this.random = random ?? throw new ArgumentNullException(nameof(random));
+            this.passives = passives ?? PassiveCatalog.Empty;
+            this.presenter = presenter ?? new ImmediatePresenter();
+            this.log = log ?? new NullBattleLog();
+        }
+
+        /// <summary>그 진영의 관측 장부. TODO(4.4): UI 수치는 별도의 표시 창구를 거쳐 읽는다.</summary>
+        public ObservedState Observe(Team viewer) => VisibilitySystem.Observe(original, viewer);
+
+        /// <summary>그 진영의 예상 장부. 미리보기·후보 표시·적 AI 판단용.</summary>
+        public ProjectedState Project(Team viewer) =>
+            QueueProjection.Build(VisibilitySystem.Observe(original, viewer), scheduler.Unapplied, passives, log);
+
+        // ---------------- 요청 → Commit ----------------
+
+        public SubmitResult Submit(ActionRequest request)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (IsShutdown) return Reject(request, "전투가 종료되었습니다");
+
+            // 입력 승인 정책 [잠정] (4.5): 플레이어의 요청에만 적용한다. 적 AI 요청에는 적용하지 않는다.
+            if (request.Args.Source == ActionSource.Player && request.Definition.Category == ActionCategory.Move &&
+                scheduler.IsPlayerMovePlaying)
+            {
+                RejectedMovesWhilePlaying++;
+                log.Info($"[입력 승인] 이동 연출 중 이동 요청 거부 (누적 {RejectedMovesWhilePlaying}회)");
+                return Reject(request, "아군이 이동하는 동안에는 새 이동을 할 수 없습니다");
+            }
+
+            // 최초 Validate: 예상 장부 기준 (5장)
+            var projected = Project(request.Args.Team);
+            var judgement = ActionValidator.Validate(projected, request);
+            if (!judgement.IsOk) return Reject(request, judgement.Reason);
+
+            // Commit: 비용 예약 (9.1). 하나라도 모자라면 앞서 예약한 것을 풀고 거부한다.
+            var costs = request.Definition.GetCosts(projected.State, request.Args) ?? Array.Empty<CostEntry>();
+            var reserved = new List<CostEntry>();
+            foreach (var cost in costs)
+            {
+                if (ResourceSystem.Reserve(original, cost.Key, cost.Amount))
+                {
+                    reserved.Add(cost);
+                    continue;
+                }
+
+                int available = ResourceSystem.Available(original, cost.Key);
+                foreach (var r in reserved) ResourceSystem.Release(original, r.Key, r.Amount);
+                return Reject(request, $"{cost.Key.Kind} 가 부족합니다 (필요 {cost.Amount}, 사용 가능 {available})");
+            }
+
+            var instance = new ActionInstance(scheduler.IssueId(), request.Definition, request.Args, reserved.AsReadOnly());
+            scheduler.Enqueue(instance);
+            log.Info($"[Commit] {instance} 예약 [{string.Join(", ", reserved)}] (Queue {scheduler.Queued.Count})");
+            return SubmitResult.Accept(instance.Id);
+        }
+
+        // ---------------- 실행 ----------------
+
+        /// <summary>
+        /// 파이프라인을 진행한다. 매 프레임 불러도 되고, 연출이 없으면 한 번에 Queue 끝까지 진행된다.
+        /// </summary>
+        public void Update()
+        {
+            while (!IsShutdown)
+            {
+                if (scheduler.Playing != null)
+                {
+                    if (!IsBoundaryReached()) return;
+                    CommitPlaying();
+                    continue;
+                }
+
+                var next = scheduler.TakeNext();
+                if (next == null) return;
+
+                var judgement = ActionValidator.Revalidate(original, next);
+                if (!judgement.IsOk)
+                {
+                    FailBeforeExecution(next, judgement.Reason);
+                    continue;
+                }
+
+                var bundle = ComputeOnCopy(next);
+                next.Status = ActionStatus.Playing;
+                scheduler.SetPlaying(next);
+                playingBundle = bundle;
+                playback = StartPlayback(next, bundle);
+            }
+        }
+
+        /// <summary>
+        /// 스테이지 강제 종료 (설계서 10.1, 10.3-5). 재생 중인 행동은 원본에 반영하지 않고,
+        /// Queue 전체를 정리한다. 이후 어떤 요청·Update 도 상태를 바꾸지 않는다.
+        /// </summary>
+        public void Shutdown(string reason)
+        {
+            if (IsShutdown) return;
+            IsShutdown = true;
+            foreach (var action in scheduler.DrainAll())
+            {
+                action.Status = ActionStatus.Aborted;
+                action.Reason = reason;
+            }
+
+            playingBundle = null;
+            playback = null;
+            log.Info($"[전투 종료] {reason}");
+        }
+
+        /// <summary>원본의 사본을 만들어 행동을 끝까지 계산한다. 원본은 바뀌지 않는다.</summary>
+        private ResultBundle ComputeOnCopy(ActionInstance action)
+        {
+            var ctx = new RuleContext(original, RuleMode.Actual, random, passives, log);
+            try
+            {
+                ActionExecution.Run(ctx, action.Definition, action.Args, action.ReservedCosts);
+            }
+            catch (Exception e)
+            {
+                log.Error($"[사본 계산 예외] {action}: {e}");
+                ctx.Interrupt("사본 계산 중 예외");
+            }
+
+            // 실패 유형별 후속 정책 (10.3-2): 이동이 목적지에 못 가면 같은 Actor 의 남은 행동을 취소 대상으로 기록
+            AddSameActorCancellations(action, ctx.Bundle);
+            return ctx.Bundle;
+        }
+
+        /// <summary>필수 연출 경계: 상태 변화, Queue 취소, 알림을 한 번에 처리한다.</summary>
+        private void CommitPlaying()
+        {
+            var action = scheduler.Playing;
+            var bundle = playingBundle;
+            scheduler.ClearPlaying();
+            playingBundle = null;
+            playback = null;
+
+            ResultApplier.Apply(original, bundle, log);
+
+            // 재생 중에 새로 들어온 같은 Actor 의 행동도 '남은 Queue 행동'이므로 다시 모은다.
+            AddSameActorCancellations(action, bundle);
+            var cancelled = Cancel(bundle.Cancellations, $"{action} 의 이동이 목적지에 닿지 못해 취소");
+
+            action.Status = bundle.Outcome == ActionOutcome.Completed ? ActionStatus.Completed : ActionStatus.Interrupted;
+            action.Reason = bundle.OutcomeReason;
+            log.Info($"[반영] {action} {action.Status} — {string.Join(" / ", bundle.Changes)}");
+            Publish(new ActionFinishedNotice(action, bundle.Changes, cancelled));
+
+            // TODO(설계서 1.2, 10.3-4): StageRuleEvaluator 의 승패 판정을 여기서 한다.
+            //  동시 전멸 시 판정 등 종료 조건은 [미정] — 스테이지 흐름 단계에서 정한다.
+        }
+
+        /// <summary>Revalidate 실패: 미실행 종료. 재생할 연출이 없으므로 취소는 즉시 반영한다 (10.2).</summary>
+        private void FailBeforeExecution(ActionInstance action, string reason)
+        {
+            action.Status = ActionStatus.Failed;
+            action.Reason = reason;
+            ReleaseReservations(action);
+            log.Info($"[Revalidate 실패] {action}: {reason}");
+
+            var cancelled = new List<ActionInstance>();
+            if (action.Definition.Category == ActionCategory.Move)
+                cancelled = Cancel(scheduler.FindSameActorFollowUps(action.Args.Actor).Select(a => a.Id),
+                    $"{action} 의 이동이 실행 전에 실패해 취소");
+
+            Publish(new ActionFinishedNotice(action, Array.Empty<StateChange>(), cancelled));
+        }
+
+        private void AddSameActorCancellations(ActionInstance action, ResultBundle bundle)
+        {
+            if (action.Definition.Category != ActionCategory.Move || bundle.Outcome != ActionOutcome.Interrupted) return;
+            foreach (var followUp in scheduler.FindSameActorFollowUps(action.Args.Actor))
+                bundle.AddCancellation(followUp.Id);
+        }
+
+        private List<ActionInstance> Cancel(IEnumerable<ActionId> ids, string reason)
+        {
+            var cancelled = new List<ActionInstance>();
+            foreach (var id in ids.ToList())
+            {
+                var action = scheduler.Remove(id);
+                if (action == null) continue;
+                action.Status = ActionStatus.Cancelled;
+                action.Reason = reason;
+                ReleaseReservations(action);
+                cancelled.Add(action);
+                log.Info($"[취소] {action}: {reason}");
+            }
+
+            return cancelled;
+        }
+
+        /// <summary>
+        /// 취소 사유별 반환 정책 (설계서 9.4). 현재: Revalidate 실패·같은 Actor 취소 모두 공용 자원 예약 해제.
+        /// TODO(9.2, 9.3): 카드(패로 복귀)·이동 횟수/예산(반환) [잠정 · 디자인 확인] 은 각 기능 단계에서 정책값으로 추가한다.
+        /// </summary>
+        private void ReleaseReservations(ActionInstance action)
+        {
+            foreach (var cost in action.ReservedCosts)
+                ResourceSystem.Release(original, cost.Key, cost.Amount);
+        }
+
+        private IPlayback StartPlayback(ActionInstance action, ResultBundle bundle)
+        {
+            try
+            {
+                return presenter.Play(action, bundle);
+            }
+            catch (Exception e)
+            {
+                log.Error($"[연출 실패] {action}: {e}");
+                return null;
+            }
+        }
+
+        /// <summary>연출이 없거나 실패해도 경계는 반드시 도달한다 (4.3).</summary>
+        private bool IsBoundaryReached()
+        {
+            if (playback == null) return true;
+            try
+            {
+                return playback.BoundaryReached;
+            }
+            catch (Exception e)
+            {
+                log.Error($"[연출 실패] {scheduler.Playing}: {e}");
+                return true;
+            }
+        }
+
+        private SubmitResult Reject(ActionRequest request, string reason)
+        {
+            log.Info($"[요청 거부] {request}: {reason}");
+            var notice = new RequestRejectedNotice(request, reason);
+            SafeInvoke(RequestRejected, notice);
+            return SubmitResult.Reject(reason);
+        }
+
+        private void Publish(ActionFinishedNotice notice) => SafeInvoke(ActionFinished, notice);
+
+        private void SafeInvoke<T>(Action<T> handlers, T notice)
+        {
+            if (handlers == null) return;
+            foreach (Action<T> handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(notice);
+                }
+                catch (Exception e)
+                {
+                    log.Error($"[알림 구독자 예외] {e}");
+                }
+            }
+        }
+    }
+}

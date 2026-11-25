@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ProjectS.Core.Rules;
+using ProjectS.Core.State;
+
+namespace ProjectS.Core.Actions
+{
+    public enum ActionCategory
+    {
+        /// <summary>이동. 입력 승인 정책(4.5)과 같은 Actor 취소 규칙(10.2)의 대상</summary>
+        Move,
+        Card,
+        /// <summary>주체 없는 시스템 행동 (턴 시작 처리 등, 7.2)</summary>
+        System,
+    }
+
+    public enum ActionSource
+    {
+        Player,
+        Enemy,
+        System,
+    }
+
+    /// <summary>판단 결과. 실패하면 화면에 보여줄 사유를 담는다.</summary>
+    public readonly struct Judgement
+    {
+        public readonly bool IsOk;
+        public readonly string Reason;
+
+        private Judgement(bool isOk, string reason)
+        {
+            IsOk = isOk;
+            Reason = reason;
+        }
+
+        public static Judgement Ok => new Judgement(true, null);
+        public static Judgement Fail(string reason) => new Judgement(false, reason);
+
+        public override string ToString() => IsOk ? "OK" : Reason;
+    }
+
+    /// <summary>행동 하나가 예약할 비용 한 항목 (설계서 9.1).</summary>
+    public readonly struct CostEntry
+    {
+        public readonly ResourceKey Key;
+        public readonly int Amount;
+
+        public CostEntry(ResourceKey key, int amount)
+        {
+            Key = key;
+            Amount = amount;
+        }
+
+        public override string ToString() => $"{Key} {Amount}";
+    }
+
+    /// <summary>
+    /// 행동의 인자: 누가(Source·Team·Actor), 무엇을 대상으로(Targets). 만든 뒤에는 바뀌지 않는다.
+    /// Request 와 Instance 가 같은 인자를 공유한다 — 이미 확정된 행동이 UI 선택 상태에 따라 바뀌지 않는다 (4.1).
+    /// Actor 가 없을 수 있다 (시스템 행동, 공용 카드).
+    /// </summary>
+    public sealed class ActionArgs
+    {
+        public ActionSource Source { get; }
+        public Team Team { get; }
+        public UnitId Actor { get; }
+        public IReadOnlyList<TargetRef> Targets { get; }
+
+        public ActionArgs(ActionSource source, Team team, UnitId actor, IEnumerable<TargetRef> targets = null)
+        {
+            Source = source;
+            Team = team;
+            Actor = actor;
+            Targets = Array.AsReadOnly(targets?.ToArray() ?? Array.Empty<TargetRef>());
+        }
+
+        public override string ToString() => $"{Source}/{Team} {Actor} → [{string.Join(", ", Targets)}]";
+    }
+
+    /// <summary>
+    /// 행동의 정의 (설계서 4.1). 이동·카드·시스템 행동이 이것을 상속한다. 상태를 갖지 않는다.
+    /// 세 함수는 실제 실행과 예상 계산이 같이 쓴다 (5.4).
+    /// </summary>
+    public abstract class ActionDefinition
+    {
+        public abstract string Name { get; }
+        public abstract ActionCategory Category { get; }
+
+        /// <summary>
+        /// 이 행동의 규칙 판단 함수 하나 (D5). 최초 Validate(예상 장부)와 Revalidate(원본)가 이 함수를 같이 쓴다.
+        /// 장부를 바꾸지 않는다. 비용 잔량은 보지 않는다 (예약 절차가 따로 본다).
+        /// 직접 부르지 말고 ActionValidator 를 거친다 — 관측·예상 장부 경계는 그쪽 타입이 지킨다.
+        /// </summary>
+        public abstract Judgement Judge(BattleState state, ActionArgs args);
+
+        /// <summary>Commit 때 예약할 비용. 최초 Validate 와 같은 장부(예상 장부)로 계산해 Instance 에 고정한다.</summary>
+        public virtual IReadOnlyList<CostEntry> GetCosts(BattleState state, ActionArgs args) => Array.Empty<CostEntry>();
+
+        /// <summary>
+        /// 사본 장부 위에서 행동을 끝까지 계산한다 (문 1). 연출과 무관하게 즉시 끝난다 (4.3).
+        /// 실행 중 중단은 ctx.Interrupt(사유) 로 표시한다.
+        /// </summary>
+        public abstract void Execute(RuleContext ctx, ActionArgs args);
+
+        public override string ToString() => Name;
+    }
+
+    /// <summary>하고 싶은 행동 (설계서 4.1). 제출은 언제나 받지만 승인 여부는 별개다.</summary>
+    public sealed class ActionRequest
+    {
+        public ActionDefinition Definition { get; }
+        public ActionArgs Args { get; }
+
+        public ActionRequest(ActionDefinition definition, ActionArgs args)
+        {
+            Definition = definition ?? throw new ArgumentNullException(nameof(definition));
+            Args = args ?? throw new ArgumentNullException(nameof(args));
+        }
+
+        public override string ToString() => $"{Definition.Name}({Args})";
+    }
+}

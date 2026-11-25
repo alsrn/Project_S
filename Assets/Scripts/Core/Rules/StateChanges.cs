@@ -1,0 +1,89 @@
+using ProjectS.Core.State;
+
+namespace ProjectS.Core.Rules
+{
+    /// <summary>
+    /// 결과 묶음에 쌓이는 상태 변화 하나 (설계서 2.3, 2.4). 만들어진 뒤에는 바뀌지 않는다.
+    /// 기록 형식: 수량(HP, 자원)은 최종값이 아니라 변화량, 위치·상태는 이전 값 → 새 값.
+    /// 실제 쓰기는 각 하위 기록의 소유 로직이 한다. 사본 계산(문 1)과 결과 반영(문 2)이 같은 쓰기 함수를 쓰므로
+    /// 사본에 적힌 결과와 원본에 반영된 결과가 어긋나지 않는다.
+    /// </summary>
+    public abstract class StateChange
+    {
+        /// <summary>
+        /// 이 변화를 장부에 적는다. 규칙·연쇄·반응 지점을 호출하지 않는다.
+        /// 정합성(대상이 있는지, 이전 값이 맞는지)이 어긋나면 아무것도 쓰지 않고 false.
+        /// </summary>
+        internal abstract bool Write(BattleState state, out string mismatch);
+    }
+
+    /// <summary>유닛 HP 변화량. 피해는 음수.</summary>
+    public sealed class UnitHpChanged : StateChange
+    {
+        public UnitId Unit { get; }
+        public Fixed Delta { get; }
+
+        public UnitHpChanged(UnitId unit, Fixed delta)
+        {
+            Unit = unit;
+            Delta = delta;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => UnitState.WriteHp(state, this, out mismatch);
+        public override string ToString() => $"{Unit} HP {(Delta >= Fixed.Zero ? "+" : "")}{Delta}";
+    }
+
+    /// <summary>유닛 쓰러짐 상태 이전 값 → 새 값.</summary>
+    public sealed class UnitDefeatedChanged : StateChange
+    {
+        public UnitId Unit { get; }
+        public bool Before { get; }
+        public bool After { get; }
+
+        public UnitDefeatedChanged(UnitId unit, bool before, bool after)
+        {
+            Unit = unit;
+            Before = before;
+            After = after;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => UnitState.WriteDefeated(state, this, out mismatch);
+        public override string ToString() => $"{Unit} 쓰러짐 {Before} → {After}";
+    }
+
+    /// <summary>유닛 위치 이전 값 → 새 값. null 은 격자 밖 (사망으로 점유 해제 등).</summary>
+    public sealed class UnitPositionChanged : StateChange
+    {
+        public UnitId Unit { get; }
+        public GridCoord? From { get; }
+        public GridCoord? To { get; }
+
+        public UnitPositionChanged(UnitId unit, GridCoord? from, GridCoord? to)
+        {
+            Unit = unit;
+            From = from;
+            To = to;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => GridSystem.WriteUnitPosition(state, this, out mismatch);
+        public override string ToString() => $"{Unit} 위치 {From?.ToString() ?? "격자 밖"} → {To?.ToString() ?? "격자 밖"}";
+    }
+
+    /// <summary>자원의 현재량·예약량 변화량. 예약분 소모는 현재 −n, 예약 −n 이다.</summary>
+    public sealed class ResourceChanged : StateChange
+    {
+        public ResourceKey Key { get; }
+        public int CurrentDelta { get; }
+        public int ReservedDelta { get; }
+
+        public ResourceChanged(ResourceKey key, int currentDelta, int reservedDelta)
+        {
+            Key = key;
+            CurrentDelta = currentDelta;
+            ReservedDelta = reservedDelta;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => ResourceSystem.WriteChange(state, this, out mismatch);
+        public override string ToString() => $"{Key} 현재 {CurrentDelta:+0;-0;0}, 예약 {ReservedDelta:+0;-0;0}";
+    }
+}
