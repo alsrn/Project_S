@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ProjectS.Core;
@@ -19,12 +20,28 @@ namespace ProjectS.Presentation.Debugging
     /// 설계서 13장 사례 A~G 버튼은 해당 기능이 생길 때마다 여기에 추가한다.
     ///
     /// 전장: 아군 2(A1, A2) · 적 1(E) · 벽 1. 유닛을 고르고 초록 칸을 누르면 경로가 제안되고, '이동 확정'으로 요청한다.
-    /// 카드를 누르면 예상 위치 기준 공격 범위(하늘색)와 지정할 수 있는 대상(빨강)이 표시되고, 대상 칸을 누르면 요청한다.
-    /// 카드 버튼에는 최종 피해량이 뜬다 (표시 창구, 4.4). 정의 에셋을 비워 두면 임시값을 쓴다.
+    /// 카드를 누르면 대상 단계를 하나씩 고른다: 하늘색은 그 단계의 거리 조건(공격 범위 등, 예상 위치 기준), 빨강은 고를 수 있는 칸.
+    /// 대상이 없는 카드는 누르는 즉시 요청한다. 카드 버튼에는 최종 피해량이 뜬다 (표시 창구, 4.4). 정의 에셋을 비워 두면 임시값을 쓴다.
+    /// 공용 카드(주인 없음)는 어느 유닛을 골라도 패에 보이고, 시전자 없이 쓴다.
     /// Queue 정지(디버그 전용)를 켜 두면 승인된 행동은 Queue 에 쌓이기만 하고, '다음 행동 실행'을 눌러야 하나씩 실행된다.
     /// </summary>
     public sealed class CoreDebugPanel : MonoBehaviour
     {
+        public enum CardOwner
+        {
+            A1,
+            A2,
+            [InspectorName("공용 (주인 없음)")] Shared,
+        }
+
+        [Serializable]
+        public sealed class ExtraCard
+        {
+            public CardDefinitionAsset card;
+            public CardOwner owner = CardOwner.Shared;
+            [Min(1)] public int copies = 1;
+        }
+
         [Tooltip("연출 단계 길이(초). 휘두르기 → 명중(상태 변화마다) → 복귀가 끝나는 순간이 필수 연출 경계이고, 그때 원본에 반영된다. 잔광은 경계 뒤에도 이어진다")]
         [SerializeField] private PlaybackTiming timing = new PlaybackTiming();
 
@@ -39,18 +56,23 @@ namespace ProjectS.Presentation.Debugging
         [SerializeField] private UnitDefinitionAsset enemyDefinition;
         [SerializeField] private CardDefinitionAsset attackCard;
 
+        [Tooltip("시험할 카드 에셋. 패에 넣는다. 비워 두면 예시 카드(뽑기·지정 이동·순간 이동·공용 고정 피해)를 넣는다")]
+        [SerializeField] private List<ExtraCard> extraCards = new List<ExtraCard>();
+
         private const int MapWidth = 7;
         private const int MapHeight = 5;
-        private const int CardsPerAlly = 3;
+        private const int AttackCardsPerAlly = 2;
+        private const int DeckCards = 3;
 
         private readonly List<string> messages = new List<string>();
         private readonly Dictionary<UnitId, string> labels = new Dictionary<UnitId, string>();
+        private readonly Dictionary<string, CardActionDefinition> cards = new Dictionary<string, CardActionDefinition>();
+        private readonly List<TargetRef> chosen = new List<TargetRef>();
         private StagedPresenter presenter;
         private BoundaryWatchdog watchdog;
         private ActionManager manager;
         private BattleDisplay display;
         private MoveActionDefinition move;
-        private CardActionDefinition card;
         private UnitId[] allies;
         private UnitId enemy;
         private UnitId selected;
@@ -69,11 +91,13 @@ namespace ProjectS.Presentation.Debugging
             manager.Update();
         }
 
+        // ---------------- 전투 준비 ----------------
+
         private void ResetBattle()
         {
             var allyStats = allyDefinition != null ? allyDefinition.ToStats() : UnitDefinitionAsset.DefaultStats(10, 3, 0);
             var enemyStats = enemyDefinition != null ? enemyDefinition.ToStats() : UnitDefinitionAsset.DefaultStats(12, 3, 1);
-            var cardDefinition = attackCard != null ? attackCard.ToDefinition() : CardDefinitionAsset.DefaultDefinition();
+            var attack = Load(attackCard) ?? CardDefinitionAsset.DefaultDefinition();
 
             var setup = new BattleSetup(MapWidth, MapHeight);
             allies = new[]
@@ -83,8 +107,23 @@ namespace ProjectS.Presentation.Debugging
             };
             enemy = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(5, 2));
             setup.AddMapObject("wall", Fixed.FromInt(5), new GridCoord(3, 1));
+
+            var rules = BattleRules.Default;
+            cards.Clear();
+            Register(attack, rules);
             foreach (var ally in allies)
-                for (int i = 0; i < CardsPerAlly; i++) setup.AddCard(cardDefinition.Id, ally, CardZone.Hand);
+            {
+                for (int i = 0; i < AttackCardsPerAlly; i++) setup.AddCard(attack.Id, ally, CardZone.Hand);
+                for (int i = 0; i < DeckCards; i++) setup.AddCard(attack.Id, ally, CardZone.Deck);
+            }
+
+            foreach (var (definition, owner, copies) in ExtraCards())
+            {
+                Register(definition, rules);
+                var ownerId = owner == CardOwner.Shared ? UnitId.None : allies[(int)owner];
+                for (int i = 0; i < copies; i++) setup.AddCard(definition.Id, ownerId, CardZone.Hand);
+            }
+
             setup.SetResource(ResourceKey.ForTeam(ResourceKind.Sp, Team.Player), 10);
             setup.SetTurn(Team.Player, 1);
 
@@ -94,7 +133,6 @@ namespace ProjectS.Presentation.Debugging
             labels[enemy] = "E";
 
             var log = new UnityBattleLog();
-            var rules = BattleRules.Default;
             presenter = new StagedPresenter(() => timing, Add);
             watchdog = new BoundaryWatchdog(presenter, log) { MaxSeconds = maxPlaybackSeconds };
             manager = new ActionManager(setup.Build(null, rules.Numbers), new SeededRandom(1), null, watchdog, log, rules)
@@ -103,17 +141,84 @@ namespace ProjectS.Presentation.Debugging
             };
             display = new BattleDisplay(manager);
             move = new MoveActionDefinition(rules);
-            card = new CardActionDefinition(cardDefinition, rules, manager.Passives);
+            // 카드 행동은 ActionManager 와 같은 패시브 카탈로그로 만든다
+            foreach (var id in cards.Keys.ToList()) cards[id] = new CardActionDefinition(cards[id].Card, rules, manager.Passives);
             selected = allies[0];
             plannedPath = null;
-            armedCard = CardId.None;
+            Disarm();
 
             manager.ActionFinished += n =>
                 Add($"반영: {n.Action} {n.Action.Status} — {string.Join(" / ", n.AppliedChanges)}" +
                     (n.Cancelled.Count > 0 ? $" (취소 {string.Join(",", n.Cancelled)})" : ""));
             manager.RequestRejected += n => Add($"거부: {n.Request.Definition.Name} — {n.Reason}");
             Add($"전투 초기화 (아군 이동 {allyStats.MoveBudget}칸·범위 {allyStats.AttackAreaSize}×{allyStats.AttackAreaSize}, " +
-                $"카드 '{cardDefinition}' 계수 {cardDefinition.DamageCoefficient})");
+                $"카드 {string.Join(", ", cards.Values.Select(c => c.Card.Name))})");
+        }
+
+        private IEnumerable<(CardDefinition definition, CardOwner owner, int copies)> ExtraCards()
+        {
+            if (extraCards.Count == 0)
+            {
+                foreach (var sample in SampleCards()) yield return sample;
+                yield break;
+            }
+
+            foreach (var entry in extraCards)
+            {
+                var definition = Load(entry.card);
+                if (definition != null) yield return (definition, entry.owner, Mathf.Max(1, entry.copies));
+            }
+        }
+
+        /// <summary>에셋 없이 시험할 수 있는 예시 카드. 값은 모두 임시값이다.</summary>
+        private static IEnumerable<(CardDefinition, CardOwner, int)> SampleCards()
+        {
+            yield return (new CardDefinition("sample-draw", "한 장 뽑기", 1,
+                new SkillDefinition(null, new SkillEffect[] { new DrawCardsEffect(1) })), CardOwner.A1, 1);
+
+            yield return (new CardDefinition("sample-shove", "지정 이동(경로 3)", 1,
+                new SkillDefinition(
+                    new[]
+                    {
+                        new TargetStep(TargetChoice.Unit, TeamRelation.Any, RangeBasis.CasterAttackArea),
+                        new TargetStep(TargetChoice.Path, distance: 3, fromStep: 0),
+                    },
+                    new SkillEffect[] { new MoveAlongPathEffect(0, 1) })), CardOwner.A1, 1);
+
+            yield return (new CardDefinition("sample-blink", "순간 이동(3칸)", 1,
+                new SkillDefinition(
+                    new[]
+                    {
+                        new TargetStep(TargetChoice.Unit, TeamRelation.Self),
+                        new TargetStep(TargetChoice.Tile, range: RangeBasis.FromStepUnit, distance: 3, fromStep: 0),
+                    },
+                    new SkillEffect[] { new TeleportEffect(0, 1) })), CardOwner.A2, 1);
+
+            yield return (new CardDefinition("sample-bolt", "공용: 고정 피해 3", 2,
+                new SkillDefinition(
+                    new[] { new TargetStep(TargetChoice.UnitOrMapObject, TeamRelation.Enemy, RangeBasis.None) },
+                    new SkillEffect[] { new FixedDamageEffect(0, Fixed.FromInt(3)) })), CardOwner.Shared, 1);
+        }
+
+        private CardDefinition Load(CardDefinitionAsset asset)
+        {
+            if (asset == null) return null;
+            try
+            {
+                return asset.ToDefinition();
+            }
+            catch (ArgumentException e)
+            {
+                Debug.LogError($"[카드 정의 오류] {asset.name}: {e.Message}", asset);
+                return null;
+            }
+        }
+
+        private void Register(CardDefinition definition, BattleRules rules)
+        {
+            if (cards.TryGetValue(definition.Id, out var existing) && !ReferenceEquals(existing.Card, definition))
+                Debug.LogWarning($"[디버그 패널] 카드 ID '{definition.Id}' 가 겹칩니다 — 먼저 넣은 정의를 씁니다");
+            if (!cards.ContainsKey(definition.Id)) cards[definition.Id] = new CardActionDefinition(definition, rules);
         }
 
         private void RunCopyIsolationCheck()
@@ -132,6 +237,8 @@ namespace ProjectS.Presentation.Debugging
             Debug.Log($"[CopyIsolationCheck]\n--- 원본(전)\n{report.OriginalBefore}\n--- 원본(후)\n{report.OriginalAfter}\n--- 사본(후)\n{report.CopyAfter}");
         }
 
+        // ---------------- 요청 ----------------
+
         private void SubmitMove()
         {
             var result = manager.Submit(MoveActionDefinition.Request(selected, Team.Player, plannedPath, manager.Rules));
@@ -139,12 +246,35 @@ namespace ProjectS.Presentation.Debugging
             plannedPath = null;
         }
 
-        private void SubmitCard(CardId cardId, TargetRef target, string targetLabel)
+        private void SubmitCard(ProjectedState projected)
         {
-            var result = manager.Submit(CardActionDefinition.Request(card, cardId, selected, Team.Player, target));
-            if (!result.Accepted) return;
-            Add($"카드 승인: {result.Id} {labels[selected]} → {targetLabel} ({card.Card})");
+            var (definition, caster) = Armed(projected);
+            var result = manager.Submit(CardActionDefinition.Request(definition, armedCard, caster, Team.Player, chosen));
+            if (result.Accepted)
+                Add($"카드 승인: {result.Id} {Label(caster)} {definition.Card} → [{string.Join(", ", chosen.Select(TargetText))}]");
+            Disarm();
+        }
+
+        private void Arm(CardId card, ProjectedState projected)
+        {
+            armedCard = card;
+            chosen.Clear();
+            plannedPath = null;
+            var (definition, _) = Armed(projected);
+            if (definition.Card.Skill.Steps.Count == 0) SubmitCard(projected);
+        }
+
+        private void Disarm()
+        {
             armedCard = CardId.None;
+            chosen.Clear();
+        }
+
+        /// <summary>고른 카드의 행동 정의와 시전자. 주인 있는 카드는 주인, 공용 카드는 시전자 없음.</summary>
+        private (CardActionDefinition definition, UnitId caster) Armed(ProjectedState projected)
+        {
+            projected.State.Cards.TryGet(armedCard, out var record);
+            return (cards[record.DefinitionId], record.Owner);
         }
 
         private void Add(string message)
@@ -153,9 +283,11 @@ namespace ProjectS.Presentation.Debugging
             if (messages.Count > 30) messages.RemoveAt(0);
         }
 
+        // ---------------- 화면 ----------------
+
         private void OnGUI()
         {
-            GUILayout.BeginArea(new Rect(10, 10, 680, Screen.height - 20), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(10, 10, 720, Screen.height - 20), GUI.skin.box);
             GUILayout.Label("Project S — 전투 코어 디버그 패널");
 
             GUILayout.BeginHorizontal();
@@ -166,6 +298,7 @@ namespace ProjectS.Presentation.Debugging
             // 화면 값은 표시 창구로만 읽는다 (설계서 4.4). 후보 표시는 예상 장부 기준 (절대 규칙 7).
             var snapshot = display.Snapshot(Team.Player);
             var projected = manager.Project(Team.Player);
+            if (armedCard.IsValid && !projected.State.Cards.Zone(CardZone.Hand).Contains(armedCard)) Disarm();
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("유닛 선택:", GUILayout.Width(70));
@@ -174,7 +307,7 @@ namespace ProjectS.Presentation.Debugging
                 {
                     selected = ally;
                     plannedPath = null;
-                    armedCard = CardId.None;
+                    Disarm();
                 }
             GUILayout.EndHorizontal();
 
@@ -194,8 +327,7 @@ namespace ProjectS.Presentation.Debugging
             GUILayout.Label("유닛 — 현재 / 예상(예약된 행동이 모두 실행됐다고 가정)");
             foreach (var u in snapshot.Units)
             {
-                string label = labels.TryGetValue(u.Id, out var l) ? l : u.Name;
-                GUILayout.Label($"  {label} [{u.Team}]  HP {u.Hp}/{u.MaxHp}" +
+                GUILayout.Label($"  {Label(u.Id)} [{u.Team}]  HP {u.Hp}/{u.MaxHp}" +
                                 (u.HasPendingChange ? $"  → 예상 HP {u.ProjectedHp}, 위치 {u.ProjectedPosition?.ToString() ?? "-"}" : "") +
                                 (u.IsDefeated ? "  (쓰러짐)" : u.ProjectedDefeated ? "  (예상: 쓰러짐)" : "") +
                                 (u.Team == Team.Player ? $"  {MoveText(snapshot, u.Id)}" : ""));
@@ -207,7 +339,9 @@ namespace ProjectS.Presentation.Debugging
                                 (o.IsDestroyed ? "  (파괴됨)" : o.ProjectedDestroyed ? "  (예상: 파괴)" : ""));
 
             var sp = snapshot.GetResource(ResourceKey.ForTeam(ResourceKind.Sp, Team.Player));
-            GUILayout.Label($"SP 현재 {sp.Current}, 예약 {sp.Reserved}, 사용 가능 {sp.Available}");
+            var current = manager.Observe(Team.Player).State.Cards;
+            GUILayout.Label($"SP 현재 {sp.Current}, 예약 {sp.Reserved}, 사용 가능 {sp.Available}   " +
+                            $"덱 {current.Zone(CardZone.Deck).Count} · 버린 카드 {current.Zone(CardZone.Discard).Count}");
             DrawQueueControls();
             foreach (var view in presenter.Views)
                 GUILayout.Label($"재생: {view.Action}  [{view.Stage}]" + (view.BoundaryReached ? "  (경계 지남)" : ""));
@@ -236,20 +370,29 @@ namespace ProjectS.Presentation.Debugging
         {
             bool aiming = armedCard.IsValid;
             var reachable = aiming ? new Dictionary<GridCoord, int>() : move.Reachable(projected, selected);
-            var area = aiming ? new HashSet<GridCoord>(card.AttackArea(projected, Team.Player, selected)) : new HashSet<GridCoord>();
-            var targets = aiming ? TargetsByTile(snapshot) : new Dictionary<GridCoord, (TargetRef target, string label)>();
+            var area = new HashSet<GridCoord>();
+            var candidates = new Dictionary<GridCoord, List<TargetRef>>();
+            TargetStep step = null;
+            if (aiming)
+            {
+                var (definition, caster) = Armed(projected);
+                step = definition.Card.Skill.Steps[chosen.Count];
+                area.UnionWith(definition.StepRange(projected, Team.Player, caster, chosen));
+                candidates = Candidates(snapshot, projected, definition, caster, step);
+            }
 
             var occupants = new Dictionary<GridCoord, string>();
             foreach (var o in snapshot.MapObjects)
                 if (o.Position.HasValue) occupants[o.Position.Value] = o.ProjectedDestroyed ? $"벽{o.Hp}→×" : $"벽{o.ProjectedHp}";
             foreach (var u in snapshot.Units)
             {
-                string label = labels.TryGetValue(u.Id, out var l) ? l : "?";
+                string label = Label(u.Id);
                 if (u.Position.HasValue && !u.IsDefeated) occupants[u.Position.Value] = u.ProjectedDefeated ? $"{label}†" : label;
                 if (u.ProjectedPosition.HasValue && u.ProjectedPosition != u.Position && !occupants.ContainsKey(u.ProjectedPosition.Value))
                     occupants[u.ProjectedPosition.Value] = $"({label})";
             }
 
+            var chosenTiles = new HashSet<GridCoord>(chosen.Where(t => t.Kind == TargetKind.Tile).Select(t => t.Coord));
             var defaultColor = GUI.backgroundColor;
             for (int y = MapHeight - 1; y >= 0; y--)
             {
@@ -261,15 +404,14 @@ namespace ProjectS.Presentation.Debugging
                         : reachable.TryGetValue(c, out var d) ? d.ToString() : "·";
 
                     bool onPath = plannedPath != null && plannedPath.Contains(c);
-                    bool targetable = targets.TryGetValue(c, out var t) && CanTarget(projected, t.target);
-                    GUI.backgroundColor = onPath ? Color.yellow
-                        : targetable ? Color.red
+                    GUI.backgroundColor = onPath || chosenTiles.Contains(c) ? Color.yellow
+                        : candidates.ContainsKey(c) ? Color.red
                         : area.Contains(c) ? Color.cyan
                         : reachable.ContainsKey(c) ? Color.green
                         : defaultColor;
 
                     if (!GUILayout.Button(text, GUILayout.Width(52), GUILayout.Height(30))) continue;
-                    if (aiming && targets.ContainsKey(c)) SubmitCard(armedCard, t.target, t.label);
+                    if (aiming) Pick(projected, snapshot, step, c, candidates);
                     else if (reachable.ContainsKey(c)) plannedPath = move.SuggestPath(projected, selected, c);
                 }
 
@@ -278,56 +420,134 @@ namespace ProjectS.Presentation.Debugging
             }
 
             if (aiming)
-                GUILayout.Label("하늘색: 예상 위치 기준 공격 범위 / 빨강: 지정할 수 있는 대상 (†: 예상으로 쓰러짐, 그래도 지정 가능)");
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"단계 {chosen.Count + 1}/{Armed(projected).definition.Card.Skill.Steps.Count}: {Describe(step)}  " +
+                                "(하늘색: 거리 조건, 빨강: 고를 수 있는 칸, †: 예상으로 쓰러짐)");
+                if (GUILayout.Button("카드 취소", GUILayout.Width(80))) Disarm();
+                GUILayout.EndHorizontal();
+            }
         }
 
         /// <summary>
-        /// 칸마다 고를 수 있는 대상. 적 유닛은 예상 위치에, 예상으로 쓰러질 적은 지금 위치에 둔다.
-        /// 범위 밖 대상도 넣어 둔다 — 누르면 최초 Validate 가 거부 사유를 보여준다.
+        /// 이 단계에서 고를 수 있는 칸과 그 칸을 고르면 덧붙일 대상. 부분 검사(4.6)를 통과한 것만 넣는다.
+        /// 적 유닛은 예상 위치에, 예상으로 쓰러질 적은 지금 위치에 둔다.
         /// </summary>
-        private Dictionary<GridCoord, (TargetRef target, string label)> TargetsByTile(DisplaySnapshot snapshot)
+        private Dictionary<GridCoord, List<TargetRef>> Candidates(DisplaySnapshot snapshot, ProjectedState projected,
+            CardActionDefinition definition, UnitId caster, TargetStep step)
         {
-            var targets = new Dictionary<GridCoord, (TargetRef, string)>();
-            foreach (var o in snapshot.MapObjects)
-                if (o.Position.HasValue && !o.IsDestroyed) targets[o.Position.Value] = (TargetRef.ForMapObject(o.Id), $"{o.Kind}");
-            foreach (var u in snapshot.Units)
+            var result = new Dictionary<GridCoord, List<TargetRef>>();
+            for (int y = 0; y < MapHeight; y++)
+            for (int x = 0; x < MapWidth; x++)
             {
-                if (u.Team == Team.Player || u.IsDefeated) continue;
-                var at = u.ProjectedPosition ?? u.Position;
-                if (at.HasValue) targets[at.Value] = (TargetRef.ForUnit(u.Id), labels.TryGetValue(u.Id, out var l) ? l : u.Name);
+                var c = new GridCoord(x, y);
+                foreach (var pick in PicksAt(snapshot, projected, definition, caster, step, c))
+                {
+                    var trial = chosen.Concat(pick).ToList();
+                    if (!definition.CheckPartial(projected, armedCard, caster, Team.Player, trial).IsOk) continue;
+                    result[c] = pick;
+                    break;
+                }
             }
 
-            return targets;
+            return result;
         }
 
-        private bool CanTarget(ProjectedState projected, TargetRef target) =>
-            ActionValidator.Validate(projected, CardActionDefinition.Request(card, armedCard, selected, Team.Player, target)).IsOk;
+        private IEnumerable<List<TargetRef>> PicksAt(DisplaySnapshot snapshot, ProjectedState projected,
+            CardActionDefinition definition, UnitId caster, TargetStep step, GridCoord c)
+        {
+            switch (step.Choice)
+            {
+                case TargetChoice.Tile:
+                    yield return new List<TargetRef> { TargetRef.ForTile(c) };
+                    yield break;
+                case TargetChoice.Path:
+                    var path = definition.SuggestPath(projected, Team.Player, caster, chosen, c);
+                    if (path != null) yield return path.Select(TargetRef.ForTile).ToList();
+                    yield break;
+            }
+
+            if (step.PicksUnit)
+                foreach (var u in snapshot.Units)
+                    if (!u.IsDefeated && (u.ProjectedPosition ?? u.Position) == c)
+                        yield return new List<TargetRef> { TargetRef.ForUnit(u.Id) };
+            if (step.PicksMapObject)
+                foreach (var o in snapshot.MapObjects)
+                    if (!o.IsDestroyed && o.Position == c)
+                        yield return new List<TargetRef> { TargetRef.ForMapObject(o.Id) };
+        }
+
+        private void Pick(ProjectedState projected, DisplaySnapshot snapshot, TargetStep step, GridCoord c,
+            Dictionary<GridCoord, List<TargetRef>> candidates)
+        {
+            if (candidates.TryGetValue(c, out var pick)) chosen.AddRange(pick);
+            else
+            {
+                // 고를 수 없는 칸: 첫 후보로 최초 Validate 를 돌려 거부 사유를 보여준다
+                var (definition, caster) = Armed(projected);
+                var first = PicksAt(snapshot, projected, definition, caster, step, c).FirstOrDefault();
+                if (first == null) return;
+                var reason = definition.CheckPartial(projected, armedCard, caster, Team.Player, chosen.Concat(first).ToList());
+                Add($"고를 수 없음: {reason}");
+                return;
+            }
+
+            if (chosen.Count >= Armed(projected).definition.Card.Skill.Steps.Count ||
+                step.Choice == TargetChoice.Path)
+                SubmitCard(projected);
+        }
 
         private void DrawHand(ProjectedState projected)
         {
             var hand = projected.State.Cards.Zone(CardZone.Hand)
-                .Where(id => projected.State.Cards.TryGet(id, out var c) && c.Owner == selected).ToList();
+                .Where(id => projected.State.Cards.TryGet(id, out var c) && (c.Owner == selected || !c.Owner.IsValid)).ToList();
 
-            // 카드에 띄우는 값은 최종 피해량 — 대상(E)까지 반영한 값과 대상 전 값을 함께 보여준다
-            long withTarget = display.CardDamage(Team.Player, card, selected, enemy);
-            long beforeTarget = display.CardDamage(Team.Player, card, selected);
-            int cost = display.CardSpCost(Team.Player, card, selected);
-
+            GUILayout.Label($"{labels[selected]} 패 {hand.Count}장 (공용 포함):");
+            int column = 0;
             GUILayout.BeginHorizontal();
-            GUILayout.Label($"{labels[selected]} 패 {hand.Count}장:", GUILayout.Width(90));
-            if (armedCard.IsValid && !hand.Contains(armedCard)) armedCard = CardId.None;
-            foreach (var id in hand.Take(CardsPerAlly))
+            foreach (var id in hand)
             {
+                projected.State.Cards.TryGet(id, out var record);
+                var definition = cards[record.DefinitionId];
                 bool armed = armedCard == id;
-                string text = $"{card.Card}{(armed ? " (대상 고르는 중)" : "")}\n피해 E {withTarget} · 벽 {beforeTarget} · SP {cost}";
-                if (GUILayout.Toggle(armed, text, GUI.skin.button, GUILayout.Height(40)) != armed)
+                if (GUILayout.Toggle(armed, CardText(definition, record, armed), GUI.skin.button, GUILayout.Width(170),
+                        GUILayout.Height(44)) != armed)
                 {
-                    armedCard = armed ? CardId.None : id;
-                    plannedPath = null;
+                    if (armed) Disarm();
+                    else Arm(id, projected);
                 }
+
+                if (++column % 4 != 0) continue;
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
             }
+
             GUILayout.EndHorizontal();
         }
+
+        /// <summary>카드에 띄우는 값은 최종 피해량 (표시 창구) — 피해 효과가 있으면 E 를 대상으로 한 값과 대상 전 값.</summary>
+        private string CardText(CardActionDefinition definition, CardRecord record, bool armed)
+        {
+            var caster = record.Owner;
+            string owner = caster.IsValid ? "" : "[공용] ";
+            string damage = definition.Card.Skill.Effects.OfType<DamageEffect>().Any()
+                ? $" · 피해 E {display.CardDamage(Team.Player, definition, caster, enemy)} (대상 전 {display.CardDamage(Team.Player, definition, caster)})"
+                : "";
+            return $"{owner}{definition.Card}{(armed ? " ◀" : "")}\nSP {display.CardSpCost(Team.Player, definition, caster)}{damage}";
+        }
+
+        private string Label(UnitId id) => !id.IsValid ? "공용" : labels.TryGetValue(id, out var l) ? l : id.ToString();
+
+        private string TargetText(TargetRef t) => t.Kind == TargetKind.Unit ? Label(t.Unit) : t.ToString();
+
+        private static string Describe(TargetStep step) => step.Choice switch
+        {
+            TargetChoice.Unit => $"유닛 ({step.Relation})",
+            TargetChoice.MapObject => "벽",
+            TargetChoice.UnitOrMapObject => $"유닛({step.Relation}) 또는 벽",
+            TargetChoice.Tile => "타일",
+            _ => $"경로의 도착 칸 (최대 {step.Distance}칸)",
+        };
 
         private static string MoveText(DisplaySnapshot snapshot, UnitId unit)
         {

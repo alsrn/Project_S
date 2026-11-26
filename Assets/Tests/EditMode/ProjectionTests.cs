@@ -276,5 +276,6 @@ namespace ProjectS.Core.Tests
     internal sealed class AlwaysRandom : IRandomSource
     {
         public bool Roll(Fixed chance) => chance > Fixed.Zero;
+        public int Range(int maxExclusive) => 0;
     }
 }

@@ -72,19 +72,9 @@ namespace ProjectS.Core.Actions
 
         public override void Execute(RuleContext ctx, ActionArgs args)
         {
-            foreach (var step in Path(args))
-            {
-                GridSystem.MoveUnit(ctx, args.Actor, step);
-                PassiveRunner.OnTileEntered(ctx, args.Actor, step);
-
-                if (!ctx.State.Units.TryGet(args.Actor, out var mover) || mover.IsDefeated)
-                {
-                    ctx.Interrupt($"{args.Actor} 가 이동 중 쓰러졌습니다");
-                    return;
-                }
-
-                if (ctx.Bundle.Outcome == ActionOutcome.Interrupted) return;
-            }
+            if (GridSystem.WalkPath(ctx, args.Actor, Path(args))) return;
+            if (!ctx.State.Units.TryGet(args.Actor, out var mover) || mover.IsDefeated)
+                ctx.Interrupt($"{args.Actor} 가 이동 중 쓰러졌습니다");
         }
 
         private static IReadOnlyList<GridCoord> Path(ActionArgs args) => args.Targets.Select(t => t.Coord).ToList();

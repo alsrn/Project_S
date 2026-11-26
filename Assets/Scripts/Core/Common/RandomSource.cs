@@ -8,6 +8,9 @@ namespace ProjectS.Core
     {
         /// <summary>확률 판정. chance 는 Fixed.One = 100%.</summary>
         bool Roll(Fixed chance);
+
+        /// <summary>0 이상 maxExclusive 미만의 정수 (덱 섞기 등). maxExclusive 가 1 이하면 0.</summary>
+        int Range(int maxExclusive);
     }
 
     /// <summary>
@@ -32,6 +35,8 @@ namespace ProjectS.Core
             return roll < chance.Raw * 10000 / Fixed.Scale;
         }
 
+        public int Range(int maxExclusive) => maxExclusive <= 1 ? 0 : (int)(NextULong() % (ulong)maxExclusive);
+
         private ulong NextULong()
         {
             state ^= state >> 12;
@@ -48,5 +53,8 @@ namespace ProjectS.Core
     public sealed class ProjectionRandom : IRandomSource
     {
         public bool Roll(Fixed chance) => chance >= Fixed.One;
+
+        /// <summary>예상 계산은 순서를 모르는 것으로 본다 — 덱 순서가 걸린 효과(드로우)는 예상에 반영하지 않는다 (5.2).</summary>
+        public int Range(int maxExclusive) => 0;
     }
 }

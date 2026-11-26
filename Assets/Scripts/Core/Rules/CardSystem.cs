@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ProjectS.Core.State;
 
 namespace ProjectS.Core.Rules
@@ -7,8 +8,9 @@ namespace ProjectS.Core.Rules
     /// 예약 절차: Reserve(패 → 예약 구역) / Release(예약 구역 → 패 또는 버린 카드, 규칙 설정값).
     ///   원본에 바로 적용하는 단순 절차이고 반응 지점을 호출하지 않는다 (9.1).
     /// 문 1: ConsumeReserved — 실행되어 사용이 확정될 때 예약 구역 → 버린 카드.
-    /// 문 2: WriteMove — 이전 구역이 장부와 같을 때만 옮긴다.
-    /// TODO: 드로우 (덱 순서는 비공개 정보, 6.3).
+    ///   Draw — 덱 맨 위 → 패. 덱이 비면 버린 더미를 실행 맥락의 무작위로 섞어 덱으로 (섞은 순서대로 기록되므로 문 2 가 그대로 재현한다).
+    /// 문 2: WriteMove — 이전 구역이 장부와 같을 때만 옮긴다. 옮긴 카드는 그 구역의 맨 뒤에 붙는다.
+    /// 덱 순서는 비공개 정보다 (6.3). TODO(9.2 [미정]): 패 한도.
     /// </summary>
     public static class CardSystem
     {
@@ -33,6 +35,39 @@ namespace ProjectS.Core.Rules
 
         public static void ConsumeReserved(RuleContext ctx, CardId card) =>
             ctx.Emit(new CardMoved(card, CardZone.Reserved, CardZone.Discard));
+
+        /// <summary>카드를 count 장 뽑는다. 덱과 버린 더미가 모두 비면 남은 만큼만 뽑는다. 실제로 뽑은 장수를 돌려준다.</summary>
+        public static int Draw(RuleContext ctx, int count)
+        {
+            int drawn = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var deck = ctx.State.Cards.Zone(CardZone.Deck);
+                if (deck.Count == 0)
+                {
+                    ShuffleDiscardIntoDeck(ctx);
+                    deck = ctx.State.Cards.Zone(CardZone.Deck);
+                    if (deck.Count == 0) break;
+                }
+
+                ctx.Emit(new CardMoved(deck[0], CardZone.Deck, CardZone.Hand));
+                drawn++;
+            }
+
+            return drawn;
+        }
+
+        private static void ShuffleDiscardIntoDeck(RuleContext ctx)
+        {
+            var pile = new List<CardId>(ctx.State.Cards.Zone(CardZone.Discard));
+            for (int i = pile.Count - 1; i > 0; i--)
+            {
+                int j = ctx.Random.Range(i + 1);
+                (pile[i], pile[j]) = (pile[j], pile[i]);
+            }
+
+            foreach (var card in pile) ctx.Emit(new CardMoved(card, CardZone.Discard, CardZone.Deck));
+        }
 
         // ---------------- 문 2 ----------------
 

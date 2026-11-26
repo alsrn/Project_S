@@ -9,6 +9,7 @@ namespace ProjectS.Core.Rules
     /// 공격 대상 판정 (설계서 4.6). 이동 판정(GridSystem.CanPass/CanStop)과 차단 기준이 서로 독립이다.
     /// 공격 범위: 공격자 칸을 가운데에 둔 N×N 정사각형 (CLAUDE.md 「v3 반영 전 변경」). N 은 캐릭터별 값이다.
     /// 시야·LOS 는 [미정] — 지금은 유닛도 벽도 공격을 막지 않는다.
+    /// 대상 단계(진영·거리 조건)를 이 판정에 잇는 것은 SkillTargeting 이 한다.
     /// </summary>
     public static class TargetEvaluator
     {
@@ -48,44 +49,6 @@ namespace ProjectS.Core.Rules
             }
 
             return area;
-        }
-
-        /// <summary>
-        /// 적 유닛 하나를 공격할 수 있는지. 실패하면 사유, 성공하면 null.
-        /// expectedDefeatPosition: 예상 장부에서만 쓰러진 대상을 허용할 때 그 대상의 쓰러지기 직전 위치
-        /// (카드 공격 대상 예외, CLAUDE.md 「v3 반영 전 변경」). null 이면 쓰러진 대상은 언제나 거부한다.
-        /// </summary>
-        public static string CheckEnemyUnitInArea(BattleState state, PassiveCatalog passives, NumberRules numbers,
-            Team actingTeam, UnitId attacker, UnitId target, GridCoord? expectedDefeatPosition = null)
-        {
-            if (!state.Units.TryGet(target, out var t)) return "대상이 이미 쓰러졌거나 전장에 없습니다";
-
-            GridCoord targetPos;
-            if (t.IsDefeated && expectedDefeatPosition.HasValue) targetPos = expectedDefeatPosition.Value;
-            else if (t.IsDefeated || !state.Grid.TryGetPosition(target, out targetPos)) return "대상이 이미 쓰러졌거나 전장에 없습니다";
-
-            if (!state.Units.TryGet(attacker, out var a) || !state.Grid.TryGetPosition(attacker, out var attackerPos))
-                return "공격할 유닛이 전장에 없습니다";
-            if (t.Team == a.Team) return "적 유닛만 대상으로 할 수 있습니다";
-
-            int size = AttackAreaSize(state, passives, numbers, actingTeam, attacker);
-            return IsInAttackArea(attackerPos, size, targetPos) ? null : $"{t} 가 공격 범위({size}×{size}) 밖에 있습니다";
-        }
-
-        /// <summary>
-        /// 맵 오브젝트(벽) 하나를 공격할 수 있는지. 실패하면 사유, 성공하면 null.
-        /// 숨겨진 오브젝트는 없는 것과 같은 사유로 거부한다 — 다른 사유를 내면 존재가 드러난다 (6.2).
-        /// </summary>
-        public static string CheckMapObjectInArea(BattleState state, PassiveCatalog passives, NumberRules numbers,
-            Team actingTeam, UnitId attacker, MapObjectId target)
-        {
-            if (!state.MapObjects.TryGet(target, out var o) || o.IsHidden || !state.Grid.TryGetPosition(target, out var targetPos))
-                return "대상이 없습니다";
-            if (!MapObjectState.IsAttackable(o)) return $"{o} 는 공격할 수 없습니다";
-            if (!state.Grid.TryGetPosition(attacker, out var attackerPos)) return "공격할 유닛이 전장에 없습니다";
-
-            int size = AttackAreaSize(state, passives, numbers, actingTeam, attacker);
-            return IsInAttackArea(attackerPos, size, targetPos) ? null : $"{o} 가 공격 범위({size}×{size}) 밖에 있습니다";
         }
     }
 }

@@ -7,7 +7,8 @@ namespace ProjectS.Core.Rules
     /// 격자 기록의 소유 로직.
     /// 판단 (설계서 8.2, D5): CanPass(지나갈 수 있나) / CanStop(멈출 수 있나) — 이동의 모든 판정은 이 두 함수만 쓴다.
     ///   그 위에 Reachable(닿을 수 있는 칸)과 CheckPath(확정 경로 검사)가 있다. 공격 판정은 TargetEvaluator 가 따로 한다.
-    /// 문 1: RemoveUnit (사망 등으로 점유 해제), MoveUnit (이동의 한 칸), RemoveMapObject (파괴로 점유 해제).
+    /// 문 1: RemoveUnit (사망 등으로 점유 해제), MoveUnit (이동의 한 칸), WalkPath (확정 경로를 칸마다 진입 반응과 함께),
+    ///   Teleport (경로 없이 빈 칸으로), RemoveMapObject (파괴로 점유 해제).
     /// 문 2: WriteUnitPosition / WriteMapObjectPosition — 이전 위치가 장부와 같을 때만 적는다.
     /// </summary>
     public static class GridSystem
@@ -134,6 +135,32 @@ namespace ProjectS.Core.Rules
         {
             if (!ctx.State.Grid.TryGetPosition(unit, out var from)) return;
             ctx.Emit(new UnitPositionChanged(unit, from, null));
+        }
+
+        /// <summary>
+        /// 확정 경로를 한 칸씩 걷는다: 칸마다 MoveUnit → '칸 진입' 반응 지점 (8.3). 이동 행동과 지정 이동 효과가 같이 쓴다.
+        /// 걷던 유닛이 쓰러지거나 행동이 중단되면 멈춘다. 끝까지 걸었으면 true.
+        /// </summary>
+        public static bool WalkPath(RuleContext ctx, UnitId unit, IReadOnlyList<GridCoord> path)
+        {
+            foreach (var step in path)
+            {
+                MoveUnit(ctx, unit, step);
+                Passives.PassiveRunner.OnTileEntered(ctx, unit, step);
+
+                if (!ctx.State.Units.TryGet(unit, out var mover) || mover.IsDefeated) return false;
+                if (ctx.Bundle.Outcome == ActionOutcome.Interrupted) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>경로 없이 빈 칸으로 옮긴다. 판정(CanStop)은 호출자가 먼저 한다. 도착 칸만 '칸 진입' 반응 지점을 부른다.</summary>
+        public static void Teleport(RuleContext ctx, UnitId unit, GridCoord to)
+        {
+            if (!ctx.State.Grid.TryGetPosition(unit, out var from) || from == to) return;
+            ctx.Emit(new UnitPositionChanged(unit, from, to));
+            Passives.PassiveRunner.OnTileEntered(ctx, unit, to);
         }
 
         public static void RemoveMapObject(RuleContext ctx, MapObjectId mapObject)

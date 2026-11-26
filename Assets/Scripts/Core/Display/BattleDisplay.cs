@@ -168,12 +168,15 @@ namespace ProjectS.Core.Display
         /// <summary>
         /// 카드에 띄울 최종 피해량 (CLAUDE.md 「v3 반영 전 변경」). 대상을 고르기 전(target = None)에는 사용자 쪽 수정값까지,
         /// 대상을 가리키면 대상의 수정값과 방어력까지 반영한다. 예상 장부 기준이고, 실제 실행과 같은 계산식을 쓴다 (5.4).
+        /// 피해 효과가 여럿이면 그 단계를 가리키는 피해 효과의 합이다. 피해 효과가 없는 카드는 0.
         /// </summary>
-        public long CardDamage(Team viewer, CardActionDefinition card, UnitId actor, UnitId target = default)
+        public long CardDamage(Team viewer, CardActionDefinition card, UnitId actor, UnitId target = default) =>
+            CardDamage(viewer, card, actor, target.IsValid ? TargetRef.ForUnit(target) : (TargetRef?)null);
+
+        public long CardDamage(Team viewer, CardActionDefinition card, UnitId actor, TargetRef? target, int step = 0)
         {
             var projected = manager.Project(viewer).State;
-            return numbers.ToDisplay(DamageFormula.Card(projected, manager.Passives, viewer, actor, target,
-                card.Card.DamageCoefficient));
+            return numbers.ToDisplay(card.Card.Skill.PreviewDamage(projected, manager.Passives, viewer, actor, target, step));
         }
 
         /// <summary>카드에 띄울 최종 SP 비용.</summary>

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using ProjectS.Core;
 using ProjectS.Core.Actions;
 using UnityEngine;
@@ -5,28 +8,95 @@ using UnityEngine;
 namespace ProjectS.Presentation.Definitions
 {
     /// <summary>
-    /// 카드 정의 에셋. 전투 초기화 때 Core 의 CardDefinition(순수 데이터)으로 바꿔 넘긴다.
-    /// 지금은 '적 유닛 또는 벽 하나에게 피해' 카드만 만들 수 있다. 값은 모두 임시값이다.
+    /// 카드 정의 에셋. 전투 초기화 때 Core 의 CardDefinition(순수 데이터)으로 바꿔 넘긴다. 값은 모두 임시값이다.
+    /// 대상 단계 목록과 효과 목록을 비워 두면 '공격 범위 안의 적 또는 벽 하나에게 계수 피해'인 기본 공격 카드가 된다.
     /// 만들기: Project 창 우클릭 > Create > Project S > 카드 정의.
     /// </summary>
     [CreateAssetMenu(menuName = "Project S/카드 정의", fileName = "CardDefinition")]
     public sealed class CardDefinitionAsset : ScriptableObject
     {
+        public enum EffectKind
+        {
+            [InspectorName("계수 피해 (수치 = 계수 %)")] CoefficientDamage,
+            [InspectorName("고정 피해 (수치 = 피해량)")] FixedDamage,
+            [InspectorName("카드 뽑기 (수치 = 장수)")] DrawCards,
+            [InspectorName("경로 이동 (대상 단계 = 유닛, 두 번째 단계 = 경로)")] MoveAlongPath,
+            [InspectorName("순간 이동 (대상 단계 = 유닛, 두 번째 단계 = 타일)")] Teleport,
+        }
+
+        [Serializable]
+        public sealed class TargetStepEntry
+        {
+            [Tooltip("고르는 것. 경로는 항상 마지막 단계")]
+            public TargetChoice choice = TargetChoice.UnitOrMapObject;
+
+            [Tooltip("유닛을 고를 때의 진영 조건 (사용하는 쪽 기준)")]
+            public TeamRelation relation = TeamRelation.Enemy;
+
+            [Tooltip("거리 조건. 공용 카드(주인 없음)는 '시전자 공격 범위'를 쓸 수 없다")]
+            public RangeBasis range = RangeBasis.CasterAttackArea;
+
+            [Tooltip("'앞 단계 유닛에서' 거리(상하좌우 칸 수), 경로 단계면 최대 길이")]
+            [Min(0)] public int distance;
+
+            [Tooltip("거리 기준 / 경로를 걸을 유닛이 있는 앞 단계 번호 (0부터)")]
+            public int fromStep = -1;
+
+            internal TargetStep ToStep() => new TargetStep(choice, relation, range, distance, fromStep);
+        }
+
+        [Serializable]
+        public sealed class EffectEntry
+        {
+            public EffectKind kind = EffectKind.CoefficientDamage;
+
+            [Tooltip("계수 피해: 계수 %, 고정 피해: 피해량, 카드 뽑기: 장수")]
+            [Min(0)] public int amount = DefaultCoefficientPercent;
+
+            [Tooltip("피해 대상 / 이동할 유닛의 단계 번호 (0부터)")]
+            [Min(0)] public int targetStep;
+
+            [Tooltip("경로 이동·순간 이동: 경로 / 도착 칸의 단계 번호")]
+            [Min(0)] public int secondStep = 1;
+
+            internal SkillEffect ToEffect() => kind switch
+            {
+                EffectKind.CoefficientDamage => new CoefficientDamageEffect(targetStep, Fixed.FromPercent(amount)),
+                EffectKind.FixedDamage => new FixedDamageEffect(targetStep, Fixed.FromInt(amount)),
+                EffectKind.DrawCards => new DrawCardsEffect(amount),
+                EffectKind.MoveAlongPath => new MoveAlongPathEffect(targetStep, secondStep),
+                _ => new TeleportEffect(targetStep, secondStep),
+            };
+        }
+
         [SerializeField] private string definitionId = "card";
         [SerializeField] private string displayName = "기본 공격";
 
         [Tooltip("기본 SP 비용. 음수는 쓰지 않는다")]
         [SerializeField, Min(0)] private int spCost = DefaultSpCost;
 
-        [Tooltip("피해 계수(%). 피해 = 공격력 × 계수 − 대상 방어력. 150 = ×1.5")]
+        [Tooltip("대상 단계와 효과 목록이 비었을 때 쓰는 기본 공격의 피해 계수(%). 150 = ×1.5")]
         [SerializeField, Min(0)] private int damageCoefficientPercent = DefaultCoefficientPercent;
+
+        [Tooltip("대상을 고르는 순서. 비우면 '공격 범위 안의 적 또는 벽 하나'")]
+        [SerializeField] private List<TargetStepEntry> targetSteps = new List<TargetStepEntry>();
+
+        [Tooltip("위에서부터 차례로 실행한다. 비우면 기본 공격(계수 피해)")]
+        [SerializeField] private List<EffectEntry> effects = new List<EffectEntry>();
 
         public const int DefaultSpCost = 1;
         public const int DefaultCoefficientPercent = 100;
 
-        public CardDefinition ToDefinition() => new CardDefinition(
-            string.IsNullOrEmpty(definitionId) ? name : definitionId, displayName, spCost,
-            Fixed.FromPercent(damageCoefficientPercent));
+        /// <summary>정의가 맞지 않으면(단계 번호가 틀림 등) ArgumentException — 사유가 메시지에 담긴다.</summary>
+        public CardDefinition ToDefinition()
+        {
+            string id = string.IsNullOrEmpty(definitionId) ? name : definitionId;
+            if (effects.Count == 0 && targetSteps.Count == 0)
+                return new CardDefinition(id, displayName, spCost, Fixed.FromPercent(damageCoefficientPercent));
+
+            var skill = new SkillDefinition(targetSteps.Select(s => s.ToStep()), effects.Select(e => e.ToEffect()));
+            return new CardDefinition(id, displayName, spCost, skill);
+        }
 
         /// <summary>에셋이 없을 때 쓰는 임시 카드.</summary>
         public static CardDefinition DefaultDefinition() =>
