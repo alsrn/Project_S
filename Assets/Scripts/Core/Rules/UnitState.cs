@@ -1,3 +1,4 @@
+using System;
 using ProjectS.Core.Passives;
 using ProjectS.Core.State;
 
@@ -17,6 +18,7 @@ namespace ProjectS.Core.Rules
     /// <summary>
     /// 유닛 기록의 소유 로직.
     /// 문 1 (규칙 경유): ApplyDamage → (피해를 준 후) → HP 0 이면 Defeat → 점유 해제 → (사망), 아니면 (피해를 받은 후).
+    ///                  SetPassiveSlot (패시브 상태 칸, 12.2), SetStatus / RemoveStatus (상태이상).
     /// 문 2 (결과 반영): Write* — 변화를 적기만 한다.
     /// </summary>
     public static class UnitState
@@ -61,6 +63,42 @@ namespace ProjectS.Core.Rules
             PassiveRunner.OnDefeated(ctx, unit, cause);
         }
 
+        /// <summary>
+        /// 패시브 상태 칸을 바꾼다 (12.2, 설계서 12.1 '자기 패시브 상태 칸 변경'). value 가 null 이면 칸을 지운다.
+        /// 같은 값이면 아무것도 적지 않는다. 칸 이름은 PassiveBehavior.SlotKey 로 만든다 (관측 장부가 패시브별로 지울 수 있게).
+        /// </summary>
+        public static void SetPassiveSlot(RuleContext ctx, UnitId unit, string key, PassiveValue? value)
+        {
+            if (!ctx.State.Units.TryGet(unit, out var u)) return;
+            PassiveValue? before = u.PassiveSlots.TryGetValue(key, out var v) ? v : (PassiveValue?)null;
+            if (Nullable.Equals(before, value)) return;
+            ctx.Emit(new PassiveSlotChanged(unit, key, before, value));
+        }
+
+        /// <summary>(StatusId, Source) 칸의 상태이상을 이 값으로 둔다 — 없으면 붙이고, 있으면 바꾼다. 같은 값이면 적지 않는다.</summary>
+        public static void SetStatus(RuleContext ctx, UnitId unit, StatusRecord status)
+        {
+            if (!ctx.State.Units.TryGet(unit, out var u) || u.IsDefeated) return;
+            var before = FindStatus(u, status.StatusId, status.Source);
+            if (Nullable.Equals(before, status)) return;
+            ctx.Emit(new UnitStatusChanged(unit, status.StatusId, status.Source, before, status));
+        }
+
+        public static void RemoveStatus(RuleContext ctx, UnitId unit, string statusId, UnitId source)
+        {
+            if (!ctx.State.Units.TryGet(unit, out var u)) return;
+            var before = FindStatus(u, statusId, source);
+            if (before == null) return;
+            ctx.Emit(new UnitStatusChanged(unit, statusId, source, before, null));
+        }
+
+        public static StatusRecord? FindStatus(UnitRecord unit, string statusId, UnitId source)
+        {
+            foreach (var s in unit.Statuses)
+                if (s.SameSlot(statusId, source)) return s;
+            return null;
+        }
+
         // ---------------- 문 2 ----------------
 
         internal static bool WriteHp(BattleState state, UnitHpChanged change, out string mismatch)
@@ -91,6 +129,55 @@ namespace ProjectS.Core.Rules
             }
 
             unit.IsDefeated = change.After;
+            mismatch = null;
+            return true;
+        }
+
+        internal static bool WritePassiveSlot(BattleState state, PassiveSlotChanged change, out string mismatch)
+        {
+            if (!state.Units.TryGet(change.Unit, out var unit))
+            {
+                mismatch = "유닛이 장부에 없습니다";
+                return false;
+            }
+
+            PassiveValue? current = unit.PassiveSlots.TryGetValue(change.Key, out var v) ? v : (PassiveValue?)null;
+            if (!Nullable.Equals(current, change.Before))
+            {
+                mismatch = $"이전 값 불일치 (장부 {current?.ToString() ?? "없음"}, 기록 {change.Before?.ToString() ?? "없음"})";
+                return false;
+            }
+
+            if (change.After.HasValue) unit.MutablePassiveSlots[change.Key] = change.After.Value;
+            else unit.MutablePassiveSlots.Remove(change.Key);
+            mismatch = null;
+            return true;
+        }
+
+        internal static bool WriteStatus(BattleState state, UnitStatusChanged change, out string mismatch)
+        {
+            if (!state.Units.TryGet(change.Unit, out var unit))
+            {
+                mismatch = "유닛이 장부에 없습니다";
+                return false;
+            }
+
+            var list = unit.MutableStatuses;
+            int index = list.FindIndex(s => s.SameSlot(change.StatusId, change.Source));
+            StatusRecord? current = index >= 0 ? list[index] : (StatusRecord?)null;
+            if (!Nullable.Equals(current, change.Before))
+            {
+                mismatch = $"이전 값 불일치 (장부 {current?.ToString() ?? "없음"}, 기록 {change.Before?.ToString() ?? "없음"})";
+                return false;
+            }
+
+            if (change.After.HasValue)
+            {
+                if (index >= 0) list[index] = change.After.Value;
+                else list.Add(change.After.Value);
+            }
+            else list.RemoveAt(index);
+
             mismatch = null;
             return true;
         }

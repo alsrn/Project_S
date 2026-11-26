@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ProjectS.Core;
 using ProjectS.Core.State;
 using UnityEngine;
@@ -25,10 +26,15 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("공격 범위 N: 자기 칸을 가운데에 둔 N×N. 홀수를 권장한다 (짝수 처리 방식은 디자인 확인 중)")]
         [SerializeField, Min(1)] private int attackAreaSize = DefaultAttackAreaSize;
 
+        [Tooltip("패시브 ID. 지금 있는 것: frenzy(광분), indomitable(불굴), acute-poison(급성 중독)")]
+        [SerializeField] private List<string> passiveIds = new List<string>();
+
         public const int DefaultMoveTiles = 4;
         public const int DefaultAttackAreaSize = 3;
 
         public string DefinitionId => string.IsNullOrEmpty(definitionId) ? name : definitionId;
+
+        public IReadOnlyList<string> PassiveIds => passiveIds;
 
         public UnitStats ToStats() => ToStats(maxHp, attack, defense, moveTiles, attackAreaSize);
 

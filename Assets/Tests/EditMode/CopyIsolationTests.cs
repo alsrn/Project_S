@@ -23,10 +23,11 @@ namespace ProjectS.Core.Tests
             setup.AddCard("card-c", UnitId.None, CardZone.Discard);
             setup.SetTurn(Team.Player, 3);
             setup.MarkDiscovered(trap);
+            setup.MarkDiscovered(new PassiveDiscoveryKey("enemy", "thorns"));
             var state = setup.Build();
 
             // 초기화 API 가 없는 칸은 내부 쓰기로 채운다 (테스트 전용)
-            state.Units.Get(ally).MutableStatuses.Add(new StatusRecord("poison", ally, 2));
+            state.Units.Get(ally).MutableStatuses.Add(new StatusRecord("poison", ally, 2, stacks: 3));
             state.Units.Get(ally).MutablePassiveSlots["stack"] = PassiveValue.OfNumber(Fixed.FromInt(2));
             state.Tally.Set(new TallyKey(Team.Player, "cardsUsed"), 1);
             return state;

@@ -35,6 +35,7 @@ namespace ProjectS.Core.Diagnostics
 
             foreach (var t in state.Tally.All) sb.AppendLine($"[집계] {t.Key} {t.Value}");
             sb.AppendLine($"[발견] {string.Join(",", state.Discovery.All)}");
+            sb.AppendLine($"[발견 패시브] {string.Join(",", state.Discovery.Passives)}");
             return sb.ToString();
         }
     }

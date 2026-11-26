@@ -32,23 +32,33 @@ namespace ProjectS.Core.State
 
     /// <summary>
     /// 상태이상 하나. 다른 유닛에게 남기는 표식도 상태이상으로 두고 출처 유닛 ID 를 적는다 (설계서 12.2).
-    /// 값 타입이라 복사해도 공유되지 않는다. 바뀔 때는 새 값으로 교체한다.
-    /// TODO: 수정값·지속 규칙은 상태이상 기능 단계에서 정한다.
+    /// 한 유닛 안에서 (StatusId, Source) 가 같은 상태이상은 하나뿐이다 — 출처가 다르면 따로 센다.
+    /// 값 타입이라 복사해도 공유되지 않는다. 바뀔 때는 새 값으로 교체한다 (UnitState.SetStatus).
+    /// 지속 턴이 줄어드는 시점과 수정값은 상태이상 클래스(StatusBehavior)가 정한다.
     /// </summary>
-    public readonly struct StatusRecord
+    public readonly struct StatusRecord : IEquatable<StatusRecord>
     {
         public readonly string StatusId;
         public readonly UnitId Source;
         public readonly int RemainingTurns;
+        public readonly int Stacks;
 
-        public StatusRecord(string statusId, UnitId source, int remainingTurns)
+        public StatusRecord(string statusId, UnitId source, int remainingTurns, int stacks = 1)
         {
-            StatusId = statusId;
+            StatusId = statusId ?? throw new ArgumentNullException(nameof(statusId));
             Source = source;
             RemainingTurns = remainingTurns;
+            Stacks = stacks;
         }
 
-        public override string ToString() => $"{StatusId}({RemainingTurns}, from {Source})";
+        public bool SameSlot(string statusId, UnitId source) => StatusId == statusId && Source == source;
+
+        public bool Equals(StatusRecord other) =>
+            StatusId == other.StatusId && Source == other.Source && RemainingTurns == other.RemainingTurns && Stacks == other.Stacks;
+        public override bool Equals(object obj) => obj is StatusRecord other && Equals(other);
+        public override int GetHashCode() =>
+            (StatusId?.GetHashCode() ?? 0) ^ (Source.GetHashCode() * 397) ^ (RemainingTurns * 31) ^ Stacks;
+        public override string ToString() => $"{StatusId}x{Stacks}({RemainingTurns}, from {Source})";
     }
 
     public enum PassiveValueKind
@@ -152,6 +162,7 @@ namespace ProjectS.Core.State
         internal UnitRecord Clone() => new UnitRecord(this);
 
         internal List<StatusRecord> MutableStatuses => statuses;
+        internal List<string> MutablePassiveIds => passiveIds;
         internal Dictionary<string, PassiveValue> MutablePassiveSlots => passiveSlots;
 
         public override string ToString() => $"{DefinitionId}#{Id}";

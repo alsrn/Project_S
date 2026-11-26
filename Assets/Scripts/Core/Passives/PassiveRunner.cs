@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
+using ProjectS.Core.Visibility;
 
 namespace ProjectS.Core.Passives
 {
@@ -36,9 +37,12 @@ namespace ProjectS.Core.Passives
         public static void AfterAction(RuleContext ctx, ActionEvent action) =>
             Invoke(ctx, "행동 실행 후", AllUnits(ctx), false, (p, owner) => p.AfterAction(ctx, owner, action));
 
-        // TODO: 턴 시작·종료(7.2 시스템 행동), 칸 진입(8.3 이동) 반응 지점은 해당 기능 단계에서 규칙 코드에 연결한다.
-        public static void OnTurnStart(RuleContext ctx, Team team, int turnNumber) =>
+        /// <summary>턴 시작: 상태이상(지속 피해·남은 턴)이 먼저, 그다음 패시브 (7.2).</summary>
+        public static void OnTurnStart(RuleContext ctx, Team team, int turnNumber)
+        {
+            StatusTurnStart(ctx, team, turnNumber);
             Invoke(ctx, "턴 시작", AllUnits(ctx), false, (p, owner) => p.OnTurnStart(ctx, owner, team, turnNumber));
+        }
 
         public static void OnTurnEnd(RuleContext ctx, Team team, int turnNumber) =>
             Invoke(ctx, "턴 종료", AllUnits(ctx), false, (p, owner) => p.OnTurnEnd(ctx, owner, team, turnNumber));
@@ -65,6 +69,29 @@ namespace ProjectS.Core.Passives
 
         private static IEnumerable<UnitId> AllUnits(RuleContext ctx) => ctx.State.Units.All.Select(u => u.Id).ToList();
 
+        /// <summary>상태이상을 가진 유닛을 동시 발동 순서(12.5)로, 유닛 안에서는 붙은 순서로 호출한다.</summary>
+        private static void StatusTurnStart(RuleContext ctx, Team team, int turnNumber)
+        {
+            if (ctx.Passives.IsEmpty) return;
+            if (!ctx.TryEnterReaction("턴 시작 (상태이상)")) return;
+
+            try
+            {
+                foreach (var unit in InReactionOrder(ctx.State, ctx.ActingTeam, AllUnits(ctx)).ToList())
+                foreach (var status in unit.Statuses.ToList())
+                {
+                    if (unit.IsDefeated) break;
+                    if (ctx.Passives.TryGetStatus(status.StatusId, out var behavior))
+                        behavior.OnTurnStart(ctx, unit.Id, status, team, turnNumber);
+                    else ctx.Log.Warning($"[상태이상] {unit} 의 상태이상 '{status.StatusId}' 가 카탈로그에 없습니다");
+                }
+            }
+            finally
+            {
+                ctx.ExitReaction();
+            }
+        }
+
         private static void Invoke(RuleContext ctx, string reactionPoint, IEnumerable<UnitId> holders, bool includeDefeated,
             Action<PassiveBehavior, UnitId> call)
         {
@@ -78,8 +105,16 @@ namespace ProjectS.Core.Passives
                     if (unit.IsDefeated && !includeDefeated) continue;
                     foreach (var passiveId in unit.PassiveIds.ToList())
                     {
-                        if (ctx.Passives.TryGet(passiveId, out var passive)) call(passive, unit.Id);
-                        else ctx.Log.Warning($"[패시브] {unit} 의 패시브 '{passiveId}' 가 카탈로그에 없습니다");
+                        if (!ctx.Passives.TryGet(passiveId, out var passive))
+                        {
+                            ctx.Log.Warning($"[패시브] {unit} 의 패시브 '{passiveId}' 가 카탈로그에 없습니다");
+                            continue;
+                        }
+
+                        // 장부를 바꿨으면 발동이다 — 적 패시브의 발견 조건 (6.3)
+                        int before = ctx.Bundle.Changes.Count;
+                        call(passive, unit.Id);
+                        if (ctx.Bundle.Changes.Count > before) VisibilitySystem.DiscoverPassive(ctx, unit.Id, passiveId);
                     }
                 }
             }

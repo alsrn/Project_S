@@ -53,6 +53,7 @@ namespace ProjectS.Core.Diagnostics
                 u.IsDefeated = !u.IsDefeated;
                 u.MutableStatuses.Add(new StatusRecord("diagnostic", u.Id, 1));
                 u.MutablePassiveSlots["diagnostic"] = PassiveValue.OfFlag(true);
+                u.MutablePassiveIds.Add("diagnostic");
             }
 
             // 맵 오브젝트
@@ -78,6 +79,7 @@ namespace ProjectS.Core.Diagnostics
             copy.Turn.ActiveTeam = copy.Turn.ActiveTeam == Team.Player ? Team.Enemy : Team.Player;
             copy.Tally.Set(new TallyKey(Team.Player, "diagnostic"), 99);
             copy.Discovery.Add(new MapObjectId(999));
+            copy.Discovery.Add(new PassiveDiscoveryKey("diagnostic", "diagnostic"));
         }
     }
 }

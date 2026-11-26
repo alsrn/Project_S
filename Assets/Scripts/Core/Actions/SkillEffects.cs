@@ -46,13 +46,17 @@ namespace ProjectS.Core.Actions
         internal override string CheckDefinition(IReadOnlyList<TargetStep> steps) =>
             RequireStep(steps, TargetStep, TargetChoice.Unit, TargetChoice.MapObject, TargetChoice.UnitOrMapObject);
 
-        /// <summary>최종 피해량. 카드 표시와 실행이 같이 쓴다. target 이 없거나 벽이면 대상 쪽 수정값·방어력 없이 계산한다.</summary>
-        public abstract Fixed Compute(BattleState state, PassiveCatalog passives, Team team, UnitId caster, TargetRef? target);
+        /// <summary>
+        /// 최종 피해량. 카드 표시와 실행이 같이 쓴다. target 이 없거나 벽이면 대상 쪽 수정값·방어력 없이 계산한다.
+        /// onPassiveUsed 는 실행 때만 넘긴다 (적 패시브 발견, 6.3).
+        /// </summary>
+        public abstract Fixed Compute(BattleState state, PassiveCatalog passives, Team team, UnitId caster, TargetRef? target,
+            System.Action<UnitId, string> onPassiveUsed = null);
 
         public override void Apply(RuleContext ctx, SkillUse use)
         {
             var target = use.Single(TargetStep);
-            var damage = Compute(ctx.State, ctx.Passives, ctx.ActingTeam, use.Caster, target);
+            var damage = Compute(ctx.State, ctx.Passives, ctx.ActingTeam, use.Caster, target, ctx.PassiveUsed);
             var info = new DamageInfo(use.Caster);
             if (target.Kind == TargetKind.MapObject) MapObjectState.ApplyDamage(ctx, target.MapObject, damage, info);
             else UnitState.ApplyDamage(ctx, target.Unit, damage, info);
@@ -62,7 +66,7 @@ namespace ProjectS.Core.Actions
             target.HasValue && target.Value.Kind == TargetKind.Unit ? target.Value.Unit : UnitId.None;
     }
 
-    /// <summary>계수 피해: 공격력 × 계수 → 수정값 → − 방어력, 최소 0 (DamageFormula.Card). 벽은 방어력 0 [임시값].</summary>
+    /// <summary>계수 피해: 최종 공격력 × 계수 × 피해 증감 − 최종 방어력, 최소 0 (DamageFormula.Card). 벽은 방어력 0 [임시값].</summary>
     public sealed class CoefficientDamageEffect : DamageEffect
     {
         public Fixed Coefficient { get; }
@@ -74,13 +78,14 @@ namespace ProjectS.Core.Actions
 
         public override bool NeedsCaster => true;
 
-        public override Fixed Compute(BattleState state, PassiveCatalog passives, Team team, UnitId caster, TargetRef? target) =>
-            DamageFormula.Card(state, passives, team, caster, TargetUnit(target), Coefficient);
+        public override Fixed Compute(BattleState state, PassiveCatalog passives, Team team, UnitId caster, TargetRef? target,
+            System.Action<UnitId, string> onPassiveUsed = null) =>
+            DamageFormula.Card(state, passives, team, caster, TargetUnit(target), Coefficient, onPassiveUsed);
 
         public override string ToString() => $"계수 피해 {Coefficient} → 단계 {TargetStep}";
     }
 
-    /// <summary>고정 피해: 고정값 → 수정값 → − 방어력, 최소 0 (DamageFormula.FixedAmount). 시전자가 없어도 쓸 수 있다.</summary>
+    /// <summary>고정 피해: 적힌 값 그대로 — 피해 증감·방어력 없음 (DamageFormula.FixedAmount). 시전자가 없어도 쓸 수 있다.</summary>
     public sealed class FixedDamageEffect : DamageEffect
     {
         public Fixed Amount { get; }
@@ -90,8 +95,9 @@ namespace ProjectS.Core.Actions
             Amount = amount;
         }
 
-        public override Fixed Compute(BattleState state, PassiveCatalog passives, Team team, UnitId caster, TargetRef? target) =>
-            DamageFormula.FixedAmount(state, passives, team, caster, TargetUnit(target), Amount);
+        public override Fixed Compute(BattleState state, PassiveCatalog passives, Team team, UnitId caster, TargetRef? target,
+            System.Action<UnitId, string> onPassiveUsed = null) =>
+            DamageFormula.FixedAmount(Amount);
 
         public override string ToString() => $"고정 피해 {Amount} → 단계 {TargetStep}";
     }

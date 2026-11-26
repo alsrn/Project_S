@@ -103,6 +103,9 @@ namespace ProjectS.Core.Actions
         /// </summary>
         public IEnumerable<MapObjectId> DiscoveredMapObjects => original.Discovery.All.ToList();
 
+        /// <summary>지금까지 발견한 적 패시브 전부 (6.3). 덫과 같이 저장 계층이 저장하고, 다음 시도에 BattleSetup.MarkDiscovered 로 넘긴다.</summary>
+        public IEnumerable<PassiveDiscoveryKey> DiscoveredPassives => original.Discovery.Passives.ToList();
+
         /// <summary>
         /// 디버그 전용 Queue 정지. 켜 두면 Queue 의 다음 행동은 ReleaseNext() 한 번에 하나씩만 실행 차례에 들어간다.
         /// 규칙이 아니라 진행 속도 조절일 뿐이다 — 승인·최초 Validate·예약·Revalidate·반영 순서와 결과는 그대로다.

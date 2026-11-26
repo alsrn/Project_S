@@ -133,7 +133,7 @@ namespace ProjectS.Core.Tests
         // ---------------- 고정 피해와 공용 카드 ----------------
 
         [Test]
-        public void SharedCard_NoCaster_NoRange_FixedDamageMinusDefense()
+        public void SharedCard_NoCaster_NoRange_FixedDamageIgnoresDefense()
         {
             var setup = new BattleSetup(8, 1);
             var a = setup.AddUnit("ally", Team.Player, Stats(), C(0, 0));
@@ -151,7 +151,7 @@ namespace ProjectS.Core.Tests
                 "사거리 조건이 없어 맵 끝의 적도 지정할 수 있다");
 
             RunToEnd(manager, presenter);
-            Assert.AreEqual(Fixed.FromInt(8), state.Units.Get(e).Hp, "고정 3 − 방어력 1 = 2");
+            Assert.AreEqual(Fixed.FromInt(7), state.Units.Get(e).Hp, "고정 피해는 방어력을 빼지 않는다 (CLAUDE.md 「v3 반영 전 변경」)");
             Assert.AreEqual(new ResourceAmount(1, 0), state.Resources.Get(TestBattle.PlayerSp));
         }
 

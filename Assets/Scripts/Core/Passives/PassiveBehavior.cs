@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ProjectS.Core.Actions;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
 
@@ -18,19 +22,33 @@ namespace ProjectS.Core.Passives
         }
     }
 
-    /// <summary>행동 실행 전·후 반응 지점이 받는 정보.</summary>
+    /// <summary>
+    /// 행동 실행 전·후 반응 지점이 받는 정보 (12.3: 행동 종류, Actor, 대상).
+    /// Tags 는 행동 정의의 태그 (카드 태그 등), Targets 는 요청에 담긴 대상 전부다.
+    /// </summary>
     public readonly struct ActionEvent
     {
         public readonly string ActionName;
         public readonly UnitId Actor;
         public readonly Team Team;
+        public readonly IReadOnlyList<string> Tags;
+        public readonly IReadOnlyList<TargetRef> Targets;
 
-        public ActionEvent(string actionName, UnitId actor, Team team)
+        public ActionEvent(string actionName, UnitId actor, Team team, IReadOnlyList<string> tags = null,
+            IReadOnlyList<TargetRef> targets = null)
         {
             ActionName = actionName;
             Actor = actor;
             Team = team;
+            Tags = tags ?? Array.Empty<string>();
+            Targets = targets ?? Array.Empty<TargetRef>();
         }
+
+        public bool HasTag(string tag) => Tags.Contains(tag);
+
+        /// <summary>대상 중에 Actor 진영이 아닌 유닛이 있는지 (이미 쓰러졌어도 기록이 남아 있으면 센다).</summary>
+        public bool TargetsEnemyOf(BattleState state, Team team) =>
+            Targets.Any(t => t.Kind == TargetKind.Unit && state.Units.TryGet(t.Unit, out var u) && u.Team != team);
     }
 
     /// <summary>
@@ -43,13 +61,30 @@ namespace ProjectS.Core.Passives
     /// 하면 안 되는 일: 게임오브젝트·MonoBehaviour·알림 접근, 장부 직접 수정, 자체 무작위.
     /// 예상 계산에서도 같은 클래스가 그대로 실행된다.
     ///
-    /// 반응 지점 목록은 [잠정 · 디자인 확인] (설계서 12.3) — 패시브 초안 3~5개를 받아 조정한다.
-    /// TODO: 자기 패시브 상태 칸을 바꾸는 문 1 함수(PassiveSlotChanged)는 첫 실제 패시브와 함께 추가한다.
+    /// 반응 지점 목록은 [잠정 · 디자인 확인] (설계서 12.3) — 패시브 초안(광분·불굴·급성 중독)에 맞춰 조정했다.
+    /// 자기 패시브 상태 칸은 UnitState.SetPassiveSlot(칸 이름은 SlotKey) 으로, 다른 유닛의 표식은 상태이상(Statuses)으로 바꾼다.
+    ///
+    /// 적 패시브의 발견 (6.3): 반응 지점에서 장부를 바꾸거나 수치 계산에서 수정값을 내면 '발동'으로 보고 발견 기록을 남긴다.
+    /// 그래서 효과가 없을 때는 장부를 건드리지 않고(같은 값 쓰기는 적히지 않는다), 수정값도 내지 않는다.
     /// </summary>
     public abstract class PassiveBehavior
     {
         /// <summary>PassiveCatalog 와 UnitRecord.PassiveIds 에서 쓰는 ID.</summary>
         public abstract string Id { get; }
+
+        /// <summary>이 패시브가 다른 유닛에게 붙이는 상태이상. 카탈로그가 함께 등록한다.</summary>
+        public virtual IEnumerable<StatusBehavior> Statuses => Array.Empty<StatusBehavior>();
+
+        /// <summary>패시브 상태 칸 이름 "패시브ID.이름". 관측 장부가 발견하지 않은 패시브의 칸을 접두어로 지운다.</summary>
+        public static string SlotKey(string passiveId, string name) => $"{passiveId}.{name}";
+
+        protected string Slot(string name) => SlotKey(Id, name);
+
+        protected static Fixed NumberSlot(BattleState state, UnitId owner, string key) =>
+            state.Units.TryGet(owner, out var u) && u.PassiveSlots.TryGetValue(key, out var v) ? v.Number : Fixed.Zero;
+
+        protected static bool FlagSlot(BattleState state, UnitId owner, string key) =>
+            state.Units.TryGet(owner, out var u) && u.PassiveSlots.TryGetValue(key, out var v) && v.Flag;
 
         public virtual void OnTurnStart(RuleContext ctx, UnitId owner, Team team, int turnNumber) { }
         public virtual void OnTurnEnd(RuleContext ctx, UnitId owner, Team team, int turnNumber) { }

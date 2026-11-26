@@ -12,7 +12,10 @@ using ProjectS.Core.State;
 
 namespace ProjectS.Core.Tests
 {
-    /// <summary>테스트용 전장: 아군 2 · 적 2, 플레이어 SP 10.</summary>
+    /// <summary>
+    /// 테스트용 전장: 아군 2 · 적 2, 플레이어 SP 10.
+    /// 적 패시브는 기본으로 발견된 상태로 시작한다 (6.3) — 숨김을 시험할 때만 enemyPassivesDiscovered: false.
+    /// </summary>
     internal sealed class TestBattle
     {
         public BattleState State;
@@ -22,7 +25,7 @@ namespace ProjectS.Core.Tests
         public static UnitStats Stats(int hp) => new UnitStats(Fixed.FromInt(hp), Fixed.FromInt(3), Fixed.Zero, 3, 5);
 
         public static TestBattle Create(int allyHp = 10, int enemyHp = 10, int sp = 10,
-            string[] allyPassives = null, string[] enemyPassives = null)
+            string[] allyPassives = null, string[] enemyPassives = null, bool enemyPassivesDiscovered = true)
         {
             var setup = new BattleSetup(8, 8);
             var b = new TestBattle
@@ -34,6 +37,8 @@ namespace ProjectS.Core.Tests
             };
             setup.SetResource(PlayerSp, sp);
             setup.SetTurn(Team.Player, 1);
+            if (enemyPassivesDiscovered && enemyPassives != null)
+                foreach (var passive in enemyPassives) setup.MarkDiscovered(new PassiveDiscoveryKey("enemy", passive));
             b.State = setup.Build();
             return b;
         }

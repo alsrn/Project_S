@@ -264,8 +264,55 @@ namespace ProjectS.Core.Tests
             Assert.IsTrue(state.Grid.TryGetPosition(e2, out var end) && end == C(4, 2));
         }
 
-        [Test, Ignore("관측 장부의 미발견 패시브 제거가 필요 (반응 연쇄 미리보기는 ReactionAndStatTests 에서 부분 확인)")]
-        public void G_PassiveChainAndPreview() { }
+        /// <summary>
+        /// 13.7: 가시(피해를 받은 후 공격자에게 2) 를 가진 적 B, HP 2 인 아군 A.
+        /// 발견 전: 예상에 가시가 없어 A 의 후속 요청이 승인되고, 실제로 A 가 쓰러져 후속 요청은 Revalidate 에서 실패한다. 첫 발동으로 발견.
+        /// 발견 후 (다음 시도): 예상에 가시 연쇄가 반영되어 A 의 후속 요청이 최초 Validate 에서 거부된다.
+        /// </summary>
+        [Test]
+        public void G_PassiveChainAndPreview()
+        {
+            var passives = new PassiveCatalog(new PassiveBehavior[] { new ThornsPassive("thorns", 2) });
+
+            // 발견 전
+            var b = TestBattle.Create(allyHp: 2, enemyHp: 10, enemyPassives: new[] { "thorns" }, enemyPassivesDiscovered: false);
+            var presenter = new ManualPresenter();
+            var manager = b.Manager(presenter, passives);
+
+            CollectionAssert.DoesNotContain(manager.Observe(Team.Player).State.Units.Get(b.Enemy1).PassiveIds, "thorns",
+                "발견하지 않은 적 패시브는 관측 장부에 없다");
+            Assert.IsTrue(manager.Submit(TestBattle.Strike(b.Ally1, b.Enemy1, damage: 1)).Accepted);
+            Assert.IsFalse(manager.Project(Team.Player).State.Units.Get(b.Ally1).IsDefeated, "미리보기에 가시가 드러나지 않는다");
+            Assert.IsTrue(manager.Submit(TestBattle.Strike(b.Ally1, b.Enemy2, damage: 1)).Accepted, "생존 예상이라 후속 요청 승인");
+            var followUp = manager.Scheduler.Queued[1];
+
+            for (int i = 0; i < 10 && !manager.Scheduler.IsIdle; i++)
+            {
+                manager.Update();
+                presenter.FinishAll();
+            }
+
+            manager.Update();
+            Assert.IsTrue(b.Unit(b.Ally1).IsDefeated, "실제 계산에서는 가시가 발동");
+            Assert.AreEqual(ActionStatus.Failed, followUp.Status, "남은 행동은 Revalidate 에서 실패");
+            Assert.AreEqual(Fixed.FromInt(10), b.Unit(b.Enemy2).Hp);
+            CollectionAssert.AreEqual(new[] { new PassiveDiscoveryKey("enemy", "thorns") }, manager.DiscoveredPassives.ToArray(),
+                "첫 발동으로 발견");
+            CollectionAssert.Contains(manager.Observe(Team.Player).State.Units.Get(b.Enemy1).PassiveIds, "thorns");
+
+            // 발견 후 — 발견 기록을 다음 시도로 넘긴다 (덫과 같은 방식)
+            var setup = new BattleSetup(8, 8);
+            var a = setup.AddUnit("ally", Team.Player, TestBattle.Stats(2), new GridCoord(1, 6));
+            var e1 = setup.AddUnit("enemy", Team.Enemy, TestBattle.Stats(10), new GridCoord(1, 1), new[] { "thorns" });
+            var e2 = setup.AddUnit("enemy", Team.Enemy, TestBattle.Stats(10), new GridCoord(2, 1), new[] { "thorns" });
+            foreach (var key in manager.DiscoveredPassives) setup.MarkDiscovered(key);
+            setup.SetTurn(Team.Player, 1);
+            var retry = new ActionManager(setup.Build(), new SeededRandom(7), passives, new ManualPresenter());
+
+            Assert.IsTrue(retry.Submit(TestBattle.Strike(a, e1, damage: 1)).Accepted);
+            Assert.IsTrue(retry.Project(Team.Player).State.Units.Get(a).IsDefeated, "발견된 패시브는 예상에 반영 (같은 코드)");
+            Assert.IsFalse(retry.Submit(TestBattle.Strike(a, e2, damage: 1)).Accepted, "예상상 쓰러진 Actor 의 후속 요청은 거부");
+        }
 
         /// <summary>치명타 대역: 확률 chance% 로 같은 대상에게 추가 피해. 추가 피해는 출처 없음이라 다시 반응하지 않는다.</summary>
         private sealed class CritPassive : PassiveBehavior

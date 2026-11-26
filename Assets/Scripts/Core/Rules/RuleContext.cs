@@ -63,6 +63,15 @@ namespace ProjectS.Core.Rules
             Bundle.Add(change);
         }
 
+        /// <summary>
+        /// 수치 계산에서 수정값을 낸 패시브 (StatCalculator 의 onPassiveUsed). 적 패시브면 발견 기록을 남긴다 (6.3).
+        /// 규칙 코드가 실제 계산 중에 최종 수치를 구할 때 넘긴다.
+        /// </summary>
+        internal System.Action<UnitId, string> PassiveUsed =>
+            passiveUsed ??= (unit, passiveId) => Visibility.VisibilitySystem.DiscoverPassive(this, unit, passiveId);
+
+        private System.Action<UnitId, string> passiveUsed;
+
         /// <summary>현재 행동을 '실행 중 중단'으로 표시한다. 이미 적힌 변화는 유지된다.</summary>
         public void Interrupt(string reason) => Bundle.Interrupt(reason);
 

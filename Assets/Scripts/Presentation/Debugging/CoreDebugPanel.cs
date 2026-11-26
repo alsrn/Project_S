@@ -5,6 +5,7 @@ using ProjectS.Core;
 using ProjectS.Core.Actions;
 using ProjectS.Core.Diagnostics;
 using ProjectS.Core.Display;
+using ProjectS.Core.Passives;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
 using ProjectS.Core.Visibility;
@@ -115,14 +116,20 @@ namespace ProjectS.Presentation.Debugging
             var enemyStats = enemyDefinition != null ? enemyDefinition.ToStats() : UnitDefinitionAsset.DefaultStats(12, 3, 1);
             var attack = Load(attackCard) ?? CardDefinitionAsset.DefaultDefinition();
 
+            var allyPassives = allyDefinition != null ? allyDefinition.PassiveIds : null;
+            var enemyPassives = enemyDefinition != null ? enemyDefinition.PassiveIds : null;
+
             var setup = new BattleSetup(MapWidth, MapHeight);
             allies = new[]
             {
-                setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(1, 2)),
-                setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(2, 2)),
+                setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(1, 2), allyPassives),
+                setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(2, 2), allyPassives),
             };
-            enemy = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(5, 2));
-            enemy2 = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(6, 4));
+            enemy = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(5, 2), enemyPassives);
+            enemy2 = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(6, 4), enemyPassives);
+            // 다시 시작은 '다음 시도'로 본다: 이전 전투에서 발견한 적 패시브를 이어받는다 (6.3)
+            if (manager != null)
+                foreach (var key in manager.DiscoveredPassives) setup.MarkDiscovered(key);
             setup.AddMapObject("wall", Fixed.FromInt(5), new GridCoord(3, 1));
             var trap = setup.AddTrap(new GridCoord(4, 2));
             if (trapDiscoveredAtStart) setup.MarkDiscovered(trap);
@@ -155,7 +162,8 @@ namespace ProjectS.Presentation.Debugging
             var log = new UnityBattleLog();
             presenter = new StagedPresenter(() => timing, Add);
             watchdog = new BoundaryWatchdog(presenter, log) { MaxSeconds = maxPlaybackSeconds };
-            manager = new ActionManager(setup.Build(null, rules.Numbers), new SeededRandom(1), null, watchdog, log, rules)
+            var passives = SamplePassives.Catalog();
+            manager = new ActionManager(setup.Build(passives, rules.Numbers), new SeededRandom(1), passives, watchdog, log, rules)
             {
                 HoldQueue = holdQueue,
             };
@@ -201,6 +209,9 @@ namespace ProjectS.Presentation.Debugging
         /// <summary>에셋 없이 시험할 수 있는 예시 카드. 값은 모두 임시값이다.</summary>
         private static IEnumerable<(CardDefinition, CardOwner, int)> SampleCards()
         {
+            yield return (new CardDefinition("sample-frenzy", "광분 일격(태그 frenzy)", 1, Fixed.FromPercent(100),
+                new[] { FrenzyPassive.CardTag }), CardOwner.A1, 3);
+
             yield return (new CardDefinition("sample-draw", "한 장 뽑기", 1,
                 new SkillDefinition(null, new SkillEffect[] { new DrawCardsEffect(1) })), CardOwner.A1, 1);
 

@@ -148,6 +148,9 @@ namespace ProjectS.Core.Actions
         public abstract string Name { get; }
         public abstract ActionCategory Category { get; }
 
+        /// <summary>행동의 태그 (카드 태그 등). '행동 실행 전·후' 반응 지점이 받는다 (12.3).</summary>
+        public virtual IReadOnlyList<string> Tags => Array.Empty<string>();
+
         /// <summary>
         /// 이 행동의 규칙 판단 함수 하나 (D5). 최초 Validate(예상 장부)와 Revalidate(원본)가 이 함수를 같이 쓴다.
         /// 장부를 바꾸지 않는다. 비용 잔량은 보지 않는다 (예약 절차가 따로 본다).

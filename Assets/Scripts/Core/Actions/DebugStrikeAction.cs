@@ -52,7 +52,7 @@ namespace ProjectS.Core.Actions
         {
             var target = args.Targets[0].Unit;
             var damage = StatCalculator.Calculate(ctx.State, ctx.Passives, ctx.ActingTeam,
-                new StatQuery(StatKind.Damage, args.Actor, target), baseDamage);
+                new StatQuery(StatKind.Damage, args.Actor, target), baseDamage, ctx.PassiveUsed);
             UnitState.ApplyDamage(ctx, target, damage, new DamageInfo(args.Actor));
         }
     }

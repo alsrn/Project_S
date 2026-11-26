@@ -164,6 +164,63 @@ namespace ProjectS.Core.Rules
         public override string ToString() => $"{MapObject} 발견";
     }
 
+    /// <summary>적 패시브의 발견 (6.3). 발견 기록에 더한다 — 발견은 되돌리지 않는다.</summary>
+    public sealed class PassiveDiscovered : StateChange
+    {
+        public PassiveDiscoveryKey Key { get; }
+
+        public PassiveDiscovered(PassiveDiscoveryKey key)
+        {
+            Key = key;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) =>
+            Visibility.VisibilitySystem.WritePassiveDiscovered(state, this, out mismatch);
+        public override string ToString() => $"패시브 {Key} 발견";
+    }
+
+    /// <summary>패시브 상태 칸 이전 값 → 새 값 (12.2). null 은 칸이 없음.</summary>
+    public sealed class PassiveSlotChanged : StateChange
+    {
+        public UnitId Unit { get; }
+        public string Key { get; }
+        public PassiveValue? Before { get; }
+        public PassiveValue? After { get; }
+
+        public PassiveSlotChanged(UnitId unit, string key, PassiveValue? before, PassiveValue? after)
+        {
+            Unit = unit;
+            Key = key;
+            Before = before;
+            After = after;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => UnitState.WritePassiveSlot(state, this, out mismatch);
+        public override string ToString() => $"{Unit} 패시브 칸 {Key} {Before?.ToString() ?? "없음"} → {After?.ToString() ?? "없음"}";
+    }
+
+    /// <summary>상태이상 이전 값 → 새 값 (StatusId·출처가 같은 칸 하나). null 은 상태이상이 없음.</summary>
+    public sealed class UnitStatusChanged : StateChange
+    {
+        public UnitId Unit { get; }
+        public string StatusId { get; }
+        public UnitId Source { get; }
+        public StatusRecord? Before { get; }
+        public StatusRecord? After { get; }
+
+        public UnitStatusChanged(UnitId unit, string statusId, UnitId source, StatusRecord? before, StatusRecord? after)
+        {
+            Unit = unit;
+            StatusId = statusId;
+            Source = source;
+            Before = before;
+            After = after;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => UnitState.WriteStatus(state, this, out mismatch);
+        public override string ToString() => $"{Unit} 상태이상 {Before?.ToString() ?? "없음"} → {After?.ToString() ?? "없음"}";
+    }
+
     /// <summary>턴 기록 이전 값 → 새 값 (진영과 턴 수).</summary>
     public sealed class TurnChanged : StateChange
     {

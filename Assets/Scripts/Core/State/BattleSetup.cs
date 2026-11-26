@@ -74,6 +74,9 @@ namespace ProjectS.Core.State
         /// <summary>이전 시도에서 발견한 숨김 요소 (저장 데이터에서 전달, 설계서 6.2).</summary>
         public void MarkDiscovered(MapObjectId id) => Current.Discovery.Add(id);
 
+        /// <summary>이전 시도에서 발견한 적 패시브 (저장 데이터에서 전달, 설계서 6.3).</summary>
+        public void MarkDiscovered(PassiveDiscoveryKey key) => Current.Discovery.Add(key);
+
         /// <summary>
         /// 초기화를 끝낸다. 전장에 있는 유닛마다 이동 횟수와 이동 예산을 채운다 (SetResource 로 직접 정한 칸은 그대로 둔다).
         /// 매 턴 다시 채우는 일은 턴 시작 처리(7.2, 부록 A-9)가 같은 계산 함수로 한다.

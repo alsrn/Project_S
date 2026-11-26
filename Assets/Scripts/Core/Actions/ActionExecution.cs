@@ -22,7 +22,7 @@ namespace ProjectS.Core.Actions
 
             try
             {
-                var action = new ActionEvent(definition.Name, args.Actor, args.Team);
+                var action = new ActionEvent(definition.Name, args.Actor, args.Team, definition.Tags, args.Targets);
                 PassiveRunner.BeforeAction(ctx, action);
                 definition.Execute(ctx, args);
                 PassiveRunner.AfterAction(ctx, action);

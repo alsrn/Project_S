@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ProjectS.Core.Passives;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
@@ -21,18 +22,22 @@ namespace ProjectS.Core.Actions
 
         public SkillDefinition Skill { get; }
 
-        public CardDefinition(string id, string name, int spCost, SkillDefinition skill)
+        /// <summary>카드 태그. 패시브가 '특정 카드'를 알아보는 데 쓴다 (광분 등). 행동 실행 전·후 반응 지점이 받는다.</summary>
+        public IReadOnlyList<string> Tags { get; }
+
+        public CardDefinition(string id, string name, int spCost, SkillDefinition skill, IEnumerable<string> tags = null)
         {
             if (spCost < 0) throw new ArgumentOutOfRangeException(nameof(spCost), "음수 비용은 쓰지 않는다");
             Id = id ?? throw new ArgumentNullException(nameof(id));
             Name = name ?? id;
             SpCost = spCost;
             Skill = skill ?? throw new ArgumentNullException(nameof(skill));
+            Tags = Array.AsReadOnly((tags ?? Array.Empty<string>()).Where(t => !string.IsNullOrEmpty(t)).Distinct().ToArray());
         }
 
         /// <summary>기본 공격 카드: 공격 범위 안의 적 유닛 또는 벽 하나에게 계수 피해.</summary>
-        public CardDefinition(string id, string name, int spCost, Fixed damageCoefficient)
-            : this(id, name, spCost, SkillDefinition.BasicAttack(damageCoefficient))
+        public CardDefinition(string id, string name, int spCost, Fixed damageCoefficient, IEnumerable<string> tags = null)
+            : this(id, name, spCost, SkillDefinition.BasicAttack(damageCoefficient), tags)
         {
         }
 
@@ -110,6 +115,7 @@ namespace ProjectS.Core.Actions
 
         public override string Name => Card.Name;
         public override ActionCategory Category => ActionCategory.Card;
+        public override IReadOnlyList<string> Tags => Card.Tags;
 
         public static ActionRequest Request(CardActionDefinition definition, CardId card, UnitId actor, Team team,
             UnitId target, ActionSource source = ActionSource.Player) =>

@@ -84,6 +84,9 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("위에서부터 차례로 실행한다. 비우면 기본 공격(계수 피해)")]
         [SerializeField] private List<EffectEntry> effects = new List<EffectEntry>();
 
+        [Tooltip("카드 태그. 패시브가 특정 카드를 알아보는 데 쓴다 (frenzy = 광분 중첩 카드)")]
+        [SerializeField] private List<string> tags = new List<string>();
+
         public const int DefaultSpCost = 1;
         public const int DefaultCoefficientPercent = 100;
 
@@ -92,10 +95,10 @@ namespace ProjectS.Presentation.Definitions
         {
             string id = string.IsNullOrEmpty(definitionId) ? name : definitionId;
             if (effects.Count == 0 && targetSteps.Count == 0)
-                return new CardDefinition(id, displayName, spCost, Fixed.FromPercent(damageCoefficientPercent));
+                return new CardDefinition(id, displayName, spCost, Fixed.FromPercent(damageCoefficientPercent), tags);
 
             var skill = new SkillDefinition(targetSteps.Select(s => s.ToStep()), effects.Select(e => e.ToEffect()));
-            return new CardDefinition(id, displayName, spCost, skill);
+            return new CardDefinition(id, displayName, spCost, skill, tags);
         }
 
         /// <summary>에셋이 없을 때 쓰는 임시 카드.</summary>
