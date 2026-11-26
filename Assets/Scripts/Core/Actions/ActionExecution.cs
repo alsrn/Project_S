@@ -15,7 +15,10 @@ namespace ProjectS.Core.Actions
             ctx.ActingTeam = args.Team;
 
             foreach (var cost in costs)
-                ResourceSystem.ConsumeReserved(ctx, cost.Key, cost.Amount);
+            {
+                if (cost.IsCard) CardSystem.ConsumeReserved(ctx, cost.Card);
+                else ResourceSystem.ConsumeReserved(ctx, cost.Key, cost.Amount);
+            }
 
             var action = new ActionEvent(definition.Name, args.Actor, args.Team);
             PassiveRunner.BeforeAction(ctx, action);

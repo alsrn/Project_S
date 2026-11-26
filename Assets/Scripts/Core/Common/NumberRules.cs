@@ -20,30 +20,30 @@ namespace ProjectS.Core
     /// </summary>
     public sealed class NumberRules
     {
-        /// <summary>현재 기본값: 표기·정수 자원 모두 버림.</summary>
+        /// <summary>현재 기본값: 표기·정수 수치 모두 버림.</summary>
         public static readonly NumberRules Default = new NumberRules(RoundingMode.Floor, RoundingMode.Floor);
 
         /// <summary>화면 표기 (4.4, 12.4). 표시 창구가 쓴다.</summary>
         public RoundingMode Display { get; }
 
-        /// <summary>정수 자원(카드 비용·이동 예산 등)이 소수점 수정을 받았을 때.</summary>
-        public RoundingMode ResourceAmount { get; }
+        /// <summary>정수 수치(카드 비용·이동 예산·공격 범위 등)가 소수점 수정을 받았을 때.</summary>
+        public RoundingMode Integer { get; }
 
-        public NumberRules(RoundingMode display, RoundingMode resourceAmount)
+        public NumberRules(RoundingMode display, RoundingMode integer)
         {
             Display = display;
-            ResourceAmount = resourceAmount;
+            Integer = integer;
         }
 
         public long ToDisplay(Fixed value) => value.ToLong(Display);
 
         /// <summary>
-        /// 정수 자원량으로 바꾼다. 이 변환은 이 함수 하나에만 있다 (D5).
+        /// 정수 수치로 바꾼다 (카드 비용·이동 예산·공격 범위 등). 이 변환은 이 함수 하나에만 있다 (D5).
         /// 하한은 0 이다 — 음수 비용은 쓰지 않고, 되돌려 주는 효과는 '자원 회복'으로 따로 둔다.
         /// </summary>
-        public int ToResourceAmount(Fixed value)
+        public int ToInteger(Fixed value)
         {
-            long amount = value.ToLong(ResourceAmount);
+            long amount = value.ToLong(Integer);
             return amount <= 0 ? 0 : (int)Math.Min(amount, int.MaxValue);
         }
     }

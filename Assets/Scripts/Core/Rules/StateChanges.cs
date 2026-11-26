@@ -51,22 +51,46 @@ namespace ProjectS.Core.Rules
         public override string ToString() => $"{Unit} 쓰러짐 {Before} → {After}";
     }
 
-    /// <summary>유닛 위치 이전 값 → 새 값. null 은 격자 밖 (사망으로 점유 해제 등).</summary>
+    /// <summary>
+    /// 유닛 위치 이전 값 → 새 값. null 은 격자 밖 (사망으로 점유 해제 등).
+    /// IsPassing: 다른 유닛이 있는 칸을 지나가는 중이라 점유는 하지 않는다 (아군 통과, 8.2).
+    /// </summary>
     public sealed class UnitPositionChanged : StateChange
     {
         public UnitId Unit { get; }
         public GridCoord? From { get; }
         public GridCoord? To { get; }
+        public bool IsPassing { get; }
 
-        public UnitPositionChanged(UnitId unit, GridCoord? from, GridCoord? to)
+        public UnitPositionChanged(UnitId unit, GridCoord? from, GridCoord? to, bool isPassing = false)
         {
             Unit = unit;
             From = from;
             To = to;
+            IsPassing = isPassing;
         }
 
         internal override bool Write(BattleState state, out string mismatch) => GridSystem.WriteUnitPosition(state, this, out mismatch);
-        public override string ToString() => $"{Unit} 위치 {From?.ToString() ?? "격자 밖"} → {To?.ToString() ?? "격자 밖"}";
+        public override string ToString() =>
+            $"{Unit} 위치 {From?.ToString() ?? "격자 밖"} → {To?.ToString() ?? "격자 밖"}{(IsPassing ? " (통과)" : "")}";
+    }
+
+    /// <summary>카드의 구역 이전 값 → 새 값 (예약 구역 → 버린 카드 등, 설계서 9.2).</summary>
+    public sealed class CardMoved : StateChange
+    {
+        public CardId Card { get; }
+        public CardZone From { get; }
+        public CardZone To { get; }
+
+        public CardMoved(CardId card, CardZone from, CardZone to)
+        {
+            Card = card;
+            From = from;
+            To = to;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => CardSystem.WriteMove(state, this, out mismatch);
+        public override string ToString() => $"{Card} {From} → {To}";
     }
 
     /// <summary>자원의 현재량·예약량 변화량. 예약분 소모는 현재 −n, 예약 −n 이다.</summary>

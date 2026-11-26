@@ -40,25 +40,44 @@ namespace ProjectS.Core.Actions
         public override string ToString() => IsOk ? "OK" : Reason;
     }
 
-    /// <summary>행동 하나가 예약할 비용 한 항목 (설계서 9.1).</summary>
+    /// <summary>
+    /// 행동 하나가 예약할 비용 한 항목 (설계서 9.1). 자원(SP·이동 횟수·이동 예산)이거나 카드 한 장이다.
+    /// 모든 비용은 같은 예약 절차를 거친다 — 예약·소모·반환은 ActionManager / ActionExecution 이 종류별 소유 로직에 맡긴다.
+    /// </summary>
     public readonly struct CostEntry
     {
         public readonly ResourceKey Key;
         public readonly int Amount;
 
+        /// <summary>카드 비용이면 그 카드 (자원 비용이면 None)</summary>
+        public readonly CardId Card;
+
         public CostEntry(ResourceKey key, int amount)
         {
             Key = key;
             Amount = amount;
+            Card = CardId.None;
         }
 
-        public override string ToString() => $"{Key} {Amount}";
+        private CostEntry(CardId card)
+        {
+            Key = default;
+            Amount = 0;
+            Card = card;
+        }
+
+        public static CostEntry ForCard(CardId card) => new CostEntry(card);
+
+        public bool IsCard => Card.IsValid;
+
+        public override string ToString() => IsCard ? $"카드 {Card}" : $"{Key} {Amount}";
     }
 
     /// <summary>
     /// 행동의 인자: 누가(Source·Team·Actor), 무엇을 대상으로(Targets). 만든 뒤에는 바뀌지 않는다.
     /// Request 와 Instance 가 같은 인자를 공유한다 — 이미 확정된 행동이 UI 선택 상태에 따라 바뀌지 않는다 (4.1).
     /// Actor 가 없을 수 있다 (시스템 행동, 공용 카드).
+    /// 이동의 Targets 는 확정 경로다: 출발 칸을 뺀 칸들을 순서대로 담은 타일 대상 (8.1).
     /// </summary>
     public sealed class ActionArgs
     {
@@ -67,15 +86,21 @@ namespace ProjectS.Core.Actions
         public UnitId Actor { get; }
         public IReadOnlyList<TargetRef> Targets { get; }
 
-        public ActionArgs(ActionSource source, Team team, UnitId actor, IEnumerable<TargetRef> targets = null)
+        /// <summary>사용하는 카드 (카드 행동일 때)</summary>
+        public CardId Card { get; }
+
+        public ActionArgs(ActionSource source, Team team, UnitId actor, IEnumerable<TargetRef> targets = null,
+            CardId card = default)
         {
             Source = source;
             Team = team;
             Actor = actor;
             Targets = Array.AsReadOnly(targets?.ToArray() ?? Array.Empty<TargetRef>());
+            Card = card;
         }
 
-        public override string ToString() => $"{Source}/{Team} {Actor} → [{string.Join(", ", Targets)}]";
+        public override string ToString() =>
+            $"{Source}/{Team} {Actor}{(Card.IsValid ? $" {Card}" : "")} → [{string.Join(", ", Targets)}]";
     }
 
     /// <summary>

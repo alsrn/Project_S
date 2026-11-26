@@ -116,6 +116,16 @@ namespace ProjectS.Core.State
             occupants[Index(c)] = OccupantRef.ForUnit(unit);
         }
 
+        /// <summary>
+        /// 다른 유닛이 있는 칸을 지나가는 중 (아군 통과, 설계서 8.2). 위치만 적고 점유 색인은 원래 유닛에게 둔다.
+        /// 다음 칸으로 옮길 때 RemoveUnit 은 자기 점유가 아니므로 색인을 건드리지 않는다.
+        /// </summary>
+        internal void PlaceUnitPassing(UnitId unit, GridCoord c)
+        {
+            Index(c);
+            unitPositions[unit] = c;
+        }
+
         internal void RemoveUnit(UnitId unit)
         {
             if (!unitPositions.TryGetValue(unit, out var c)) return;

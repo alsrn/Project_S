@@ -65,6 +65,20 @@ namespace ProjectS.Core.State
 
         public IReadOnlyList<CardId> Zone(CardZone zone) => MutableZone(zone);
 
+        /// <summary>카드가 지금 있는 구역. 장부에 없는 카드면 false.</summary>
+        public bool TryGetZone(CardId id, out CardZone zone)
+        {
+            foreach (CardZone z in Enum.GetValues(typeof(CardZone)))
+            {
+                if (!MutableZone(z).Contains(id)) continue;
+                zone = z;
+                return true;
+            }
+
+            zone = default;
+            return false;
+        }
+
         internal List<CardId> MutableZone(CardZone zone) => zone switch
         {
             CardZone.Deck => deck,

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ProjectS.Core.Actions;
+using ProjectS.Core.Rules;
 using ProjectS.Core.State;
 
 namespace ProjectS.Core.Display
@@ -100,7 +101,7 @@ namespace ProjectS.Core.Display
         public BattleDisplay(ActionManager manager, NumberRules numbers = null)
         {
             this.manager = manager ?? throw new ArgumentNullException(nameof(manager));
-            this.numbers = numbers ?? NumberRules.Default;
+            this.numbers = numbers ?? manager.Rules.Numbers;
         }
 
         public DisplaySnapshot Snapshot(Team viewer)
@@ -123,6 +124,21 @@ namespace ProjectS.Core.Display
 
             return new DisplaySnapshot(viewer, units, resources);
         }
+
+        /// <summary>
+        /// 카드에 띄울 최종 피해량 (CLAUDE.md 「v3 반영 전 변경」). 대상을 고르기 전(target = None)에는 사용자 쪽 수정값까지,
+        /// 대상을 가리키면 대상의 수정값과 방어력까지 반영한다. 예상 장부 기준이고, 실제 실행과 같은 계산식을 쓴다 (5.4).
+        /// </summary>
+        public long CardDamage(Team viewer, CardActionDefinition card, UnitId actor, UnitId target = default)
+        {
+            var projected = manager.Project(viewer).State;
+            return numbers.ToDisplay(DamageFormula.Card(projected, manager.Passives, viewer, actor, target,
+                card.Card.DamageCoefficient));
+        }
+
+        /// <summary>카드에 띄울 최종 SP 비용.</summary>
+        public int CardSpCost(Team viewer, CardActionDefinition card, UnitId actor) =>
+            card.FinalSpCost(manager.Project(viewer).State, viewer, actor);
 
         /// <summary>현재 값의 출처. 바꿀 곳은 여기 하나다 (4.4 재검토 조건).</summary>
         private BattleState CurrentSource(Team viewer) => manager.Observe(viewer).State;

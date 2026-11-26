@@ -7,24 +7,25 @@ namespace ProjectS.Core.State
     /// <summary>
     /// 유닛의 기본 능력치. 전투 시작 시 정의에서 옮겨 적는 값이다 (불변).
     /// 최종 수치는 StatCalculator 가 이 기본값에 패시브·상태이상의 수정값을 모아 낸다 (설계서 12.4).
-    /// MoveBudget: 캐릭터 정의에 적힌 상수 기본값 (CLAUDE.md 「v3 반영 전 변경」).
+    /// MoveBudget: 턴당 이동 칸 수. 캐릭터 정의에 적힌 상수 기본값 (CLAUDE.md 「v3 반영 전 변경」).
+    /// AttackAreaSize: 공격 범위 N — 자기 칸을 가운데에 둔 N×N 정사각형의 한 변.
     /// </summary>
     public readonly struct UnitStats
     {
         public readonly Fixed MaxHp;
         public readonly Fixed Attack;
         public readonly Fixed Defense;
-        public readonly int MoveRange;
-        public readonly int AttackRange;
+        public readonly int AttackAreaSize;
         public readonly int MoveBudget;
 
-        public UnitStats(Fixed maxHp, Fixed attack, Fixed defense, int moveRange, int attackRange, int moveBudget)
+        public UnitStats(Fixed maxHp, Fixed attack, Fixed defense, int attackAreaSize, int moveBudget)
         {
+            if (attackAreaSize < 1) throw new ArgumentOutOfRangeException(nameof(attackAreaSize), "공격 범위는 1 이상");
+            if (moveBudget < 0) throw new ArgumentOutOfRangeException(nameof(moveBudget), "이동 칸 수는 0 이상");
             MaxHp = maxHp;
             Attack = attack;
             Defense = defense;
-            MoveRange = moveRange;
-            AttackRange = attackRange;
+            AttackAreaSize = attackAreaSize;
             MoveBudget = moveBudget;
         }
     }

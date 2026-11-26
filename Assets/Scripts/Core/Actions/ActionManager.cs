@@ -76,6 +76,7 @@ namespace ProjectS.Core.Actions
         private readonly PassiveCatalog passives;
         private readonly IActionPresenter presenter;
         private readonly IBattleLog log;
+        private readonly BattleRules rules;
 
         private ResultBundle playingBundle;
         private IPlayback playback;
@@ -89,14 +90,20 @@ namespace ProjectS.Core.Actions
         public event Action<RequestRejectedNotice> RequestRejected;
 
         public ActionScheduler Scheduler => scheduler;
+
+        /// <summary>이 전투의 패시브 카탈로그. 표시 창구·행동 정의가 같은 카탈로그로 계산하도록 내준다.</summary>
+        public PassiveCatalog Passives => passives;
+
+        public BattleRules Rules => rules;
         public bool IsShutdown { get; private set; }
 
         /// <summary>플레이테스트용: 이동 연출 중이라 거부한 플레이어 이동 요청 수 (4.5 재검토 근거).</summary>
         public int RejectedMovesWhilePlaying { get; private set; }
 
         public ActionManager(BattleState original, IRandomSource random, PassiveCatalog passives = null,
-            IActionPresenter presenter = null, IBattleLog log = null)
+            IActionPresenter presenter = null, IBattleLog log = null, BattleRules rules = null)
         {
+            this.rules = rules ?? BattleRules.Default;
             this.original = original ?? throw new ArgumentNullException(nameof(original));
             this.random = random ?? throw new ArgumentNullException(nameof(random));
             this.passives = passives ?? PassiveCatalog.Empty;
@@ -137,15 +144,16 @@ namespace ProjectS.Core.Actions
             var reserved = new List<CostEntry>();
             foreach (var cost in costs)
             {
-                if (ResourceSystem.Reserve(original, cost.Key, cost.Amount))
+                if (Reserve(cost))
                 {
                     reserved.Add(cost);
                     continue;
                 }
 
-                int available = ResourceSystem.Available(original, cost.Key);
-                foreach (var r in reserved) ResourceSystem.Release(original, r.Key, r.Amount);
-                return Reject(request, $"{cost.Key.Kind} 가 부족합니다 (필요 {cost.Amount}, 사용 가능 {available})");
+                foreach (var r in reserved) Release(r);
+                return Reject(request, cost.IsCard
+                    ? $"카드 {cost.Card} 가 패에 없습니다"
+                    : $"{cost.Key.Kind} 가 부족합니다 (필요 {cost.Amount}, 사용 가능 {ResourceSystem.Available(original, cost.Key)})");
             }
 
             var instance = new ActionInstance(scheduler.IssueId(), request.Definition, request.Args, reserved.AsReadOnly());
@@ -291,13 +299,21 @@ namespace ProjectS.Core.Actions
         }
 
         /// <summary>
-        /// 취소 사유별 반환 정책 (설계서 9.4). 현재: Revalidate 실패·같은 Actor 취소 모두 공용 자원 예약 해제.
-        /// TODO(9.2, 9.3): 카드(패로 복귀)·이동 횟수/예산(반환) [잠정 · 디자인 확인] 은 각 기능 단계에서 정책값으로 추가한다.
+        /// 취소 사유별 반환 정책 (설계서 9.4). Revalidate 실패·같은 Actor 취소 모두
+        /// SP 등 공용 자원은 예약 해제, 이동 횟수·예산은 반환 [잠정], 카드는 규칙 설정값의 구역으로 [잠정: 패로 복귀].
         /// </summary>
         private void ReleaseReservations(ActionInstance action)
         {
-            foreach (var cost in action.ReservedCosts)
-                ResourceSystem.Release(original, cost.Key, cost.Amount);
+            foreach (var cost in action.ReservedCosts) Release(cost);
+        }
+
+        private bool Reserve(CostEntry cost) =>
+            cost.IsCard ? CardSystem.Reserve(original, cost.Card) : ResourceSystem.Reserve(original, cost.Key, cost.Amount);
+
+        private void Release(CostEntry cost)
+        {
+            if (cost.IsCard) CardSystem.Release(original, cost.Card, rules.CardCancel);
+            else ResourceSystem.Release(original, cost.Key, cost.Amount);
         }
 
         private IPlayback StartPlayback(ActionInstance action, ResultBundle bundle)

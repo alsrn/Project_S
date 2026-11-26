@@ -52,7 +52,7 @@ namespace ProjectS.Presentation.Tests
         private static Battle Create(IActionPresenter presenter, IBattleLog log)
         {
             var setup = new BattleSetup(4, 4);
-            var stats = new UnitStats(Fixed.FromInt(10), Fixed.FromInt(3), Fixed.Zero, 3, 1, 5);
+            var stats = new UnitStats(Fixed.FromInt(10), Fixed.FromInt(3), Fixed.Zero, 3, 5);
             var b = new Battle
             {
                 Ally = setup.AddUnit("ally", Team.Player, stats, new GridCoord(0, 0)),

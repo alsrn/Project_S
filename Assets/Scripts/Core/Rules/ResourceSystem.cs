@@ -12,6 +12,22 @@ namespace ProjectS.Core.Rules
     {
         public static int Available(BattleState state, ResourceKey key) => state.Resources.Get(key).Available;
 
+        /// <summary>
+        /// 한 턴의 이동 예산 (설계서 8.2, CLAUDE.md 「v3 반영 전 변경」): 캐릭터 정의의 이동 칸 수 → 수치 계산 단계(12.4) → 정수화(하한 0).
+        /// 이동 예산 계산식은 이 함수 하나에만 있다. 전투 초기화와 턴 시작 처리(7.2, 부록 A-9)가 같이 쓴다.
+        /// </summary>
+        public static int TurnMoveBudget(BattleState state, Passives.PassiveCatalog passives, NumberRules numbers, Team actingTeam,
+            UnitId unit)
+        {
+            if (!state.Units.TryGet(unit, out var u)) return 0;
+            var final = Passives.StatCalculator.Calculate(state, passives, actingTeam,
+                new Passives.StatQuery(Passives.StatKind.MoveBudget, unit, UnitId.None), Fixed.FromInt(u.BaseStats.MoveBudget));
+            return numbers.ToInteger(final);
+        }
+
+        /// <summary>턴당 이동 횟수 [확정] 1 (8.2). 패시브로 늘어나는 규칙이 생기면 여기서 계산한다.</summary>
+        public const int TurnMoveCount = 1;
+
         // ---------------- 예약 절차 (원본) ----------------
 
         /// <summary>쓸 수 있는 양이 모자라면 아무것도 바꾸지 않고 false.</summary>

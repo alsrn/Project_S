@@ -1,29 +1,91 @@
+using System.Collections.Generic;
+using System.Linq;
+using ProjectS.Core.Passives;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
+using ProjectS.Core.Visibility;
 
 namespace ProjectS.Core.Actions
 {
     /// <summary>
-    /// 이동 행동 (설계서 8장, 9.3). 자리만 잡아 두었다 — 이동 반경 조건이 [미정]이라 검증을 구현하지 않는다
-    /// (CLAUDE.md 「v3 반영 전 변경」: 이동 검증 구현 전에 묻는다).
-    ///
-    /// 채울 내용:
-    /// - 인자: 확정 경로(경유지 포함). 실행 시점에 다른 경로로 조용히 바꾸지 않는다 (8.1).
-    /// - Judge: 경로가 연속 인접 칸인지, 각 칸의 통과·정지 가능 여부(판단 함수 하나, D5).
-    /// - GetCosts: 이동 횟수 1 + 경로 길이만큼의 이동 예산 (9.3). 예산 최종값은 StatCalculator 를 거친다.
-    /// - Execute: 경로를 한 칸씩 GridSystem.MoveUnit → 칸 진입 반응 지점 → 덫 처리.
-    ///   덫에 걸리면 이동 예산 0, ctx.Interrupt(...) 로 중단 (8.3) — 같은 Actor 취소는 ActionManager 가 기록한다.
+    /// 이동 행동 (설계서 8장, 9.3).
+    /// - 인자: 확정 경로 = 출발 칸을 뺀 타일 대상들 (8.1). 실행 시점에 다른 경로로 조용히 바꾸지 않는다.
+    /// - Judge: 경로가 이어지는지, 모든 칸을 지날 수 있고 마지막 칸에 멈출 수 있는지 (GridSystem, D5).
+    ///   경로 길이가 남은 이동 예산 안인지는 예약 절차가 본다 (9.1).
+    /// - GetCosts: 이동 횟수 1 + 경로 길이만큼의 이동 예산 (9.3).
+    /// - Execute: 한 칸씩 옮기고 칸마다 '칸 진입' 반응 지점. 결과 묶음에 칸별 위치 변화가 남아 연출이 칸별로 재생한다 (8.3).
+    ///   TODO(부록 A-8): 덫 — 그 칸에서 이동 예산 0, ctx.Interrupt(...) 로 중단.
+    ///   덫이 아닌 이유의 중단 시 남은 예산 처리는 [미정] (9.3) — 지금은 그런 경우가 없다.
     /// </summary>
     public sealed class MoveActionDefinition : ActionDefinition
     {
+        private readonly MovementRules rules;
+
+        public MoveActionDefinition(BattleRules rules = null)
+        {
+            this.rules = (rules ?? BattleRules.Default).Movement;
+        }
+
         public override string Name => "이동";
         public override ActionCategory Category => ActionCategory.Move;
 
-        public override Judgement Judge(BattleState state, ActionArgs args) =>
-            Judgement.Fail("이동은 아직 구현되지 않았습니다");
+        public static ActionRequest Request(UnitId actor, Team team, IEnumerable<GridCoord> path, BattleRules rules = null,
+            ActionSource source = ActionSource.Player) =>
+            new ActionRequest(new MoveActionDefinition(rules),
+                new ActionArgs(source, team, actor, path.Select(TargetRef.ForTile)));
+
+        /// <summary>
+        /// 후보 표시용: 지금 남은 이동 예산으로 닿아 멈출 수 있는 칸 (8.1, 4.6). 예상 장부만 받는다 (CLAUDE.md 절대 규칙 7).
+        /// 이동 횟수가 남아 있지 않으면 비어 있다.
+        /// </summary>
+        public Dictionary<GridCoord, int> Reachable(ProjectedState projected, UnitId unit)
+        {
+            var state = projected.State;
+            if (ResourceSystem.Available(state, ResourceKey.ForUnit(ResourceKind.MoveCount, unit)) <= 0)
+                return new Dictionary<GridCoord, int>();
+            int budget = ResourceSystem.Available(state, ResourceKey.ForUnit(ResourceKind.MoveBudget, unit));
+            return GridSystem.Reachable(state, unit, budget, rules);
+        }
+
+        /// <summary>이동 계획용 기본 경로 제안 (8.1). 플레이어가 확인한 뒤 이 경로로 Request 를 만든다.</summary>
+        public List<GridCoord> SuggestPath(ProjectedState projected, UnitId unit, GridCoord destination)
+        {
+            int budget = ResourceSystem.Available(projected.State, ResourceKey.ForUnit(ResourceKind.MoveBudget, unit));
+            return GridSystem.FindPath(projected.State, unit, destination, budget, rules);
+        }
+
+        public override Judgement Judge(BattleState state, ActionArgs args)
+        {
+            if (!args.Actor.IsValid) return Judgement.Fail("이동할 유닛이 없습니다");
+            if (args.Targets.Any(t => t.Kind != TargetKind.Tile)) return Judgement.Fail("이동 경로는 타일로만 지정합니다");
+
+            string problem = GridSystem.CheckPath(state, args.Actor, Path(args), rules);
+            return problem == null ? Judgement.Ok : Judgement.Fail(problem);
+        }
+
+        public override IReadOnlyList<CostEntry> GetCosts(BattleState state, ActionArgs args) => new[]
+        {
+            new CostEntry(ResourceKey.ForUnit(ResourceKind.MoveCount, args.Actor), 1),
+            new CostEntry(ResourceKey.ForUnit(ResourceKind.MoveBudget, args.Actor), args.Targets.Count),
+        };
 
         public override void Execute(RuleContext ctx, ActionArgs args)
         {
+            foreach (var step in Path(args))
+            {
+                GridSystem.MoveUnit(ctx, args.Actor, step);
+                PassiveRunner.OnTileEntered(ctx, args.Actor, step);
+
+                if (!ctx.State.Units.TryGet(args.Actor, out var mover) || mover.IsDefeated)
+                {
+                    ctx.Interrupt($"{args.Actor} 가 이동 중 쓰러졌습니다");
+                    return;
+                }
+
+                if (ctx.Bundle.Outcome == ActionOutcome.Interrupted) return;
+            }
         }
+
+        private static IReadOnlyList<GridCoord> Path(ActionArgs args) => args.Targets.Select(t => t.Coord).ToList();
     }
 }

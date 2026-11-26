@@ -1,29 +1,101 @@
+using System;
+using System.Collections.Generic;
+using ProjectS.Core.Passives;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
 
 namespace ProjectS.Core.Actions
 {
     /// <summary>
-    /// 카드 행동 (설계서 4.1, 4.6, 9.2). 자리만 잡아 두었다.
-    /// 카드마다 클래스를 만들지 않는다 — 카드 정의 데이터(대상 조건 + 효과 목록 + 기본 수치)를 읽어 실행한다.
-    ///
-    /// 채울 내용:
-    /// - 카드 정의: Core 안의 순수 데이터. Unity 의 ScriptableObject 는 Presentation 쪽에서 이 데이터로 변환한다.
-    /// - Judge: TargetRequirement 단계별 대상 적합성·사거리 (TargetEvaluator, D5).
-    /// - GetCosts: SP 등. 카드 비용 최종값은 StatCalculator 를 거친다 (12.4).
-    ///   카드 자체의 예약(패 → 예약 구역)은 CardSystem 의 예약 절차로 한다 (9.2).
-    /// - Execute: 효과 목록을 순서대로 문 1 함수로 적용. 기본값만 넘기고 최종 수치는 StatCalculator 가 낸다.
+    /// 카드 정의 (Core 안의 순수 데이터). Unity 의 카드 에셋은 Presentation 쪽에서 이 데이터로 바꾼다.
+    /// 지금은 '적 유닛 하나에게 피해' 효과 하나만 있다. 효과 목록·대상 조건 단계(4.6)는 카드가 늘어날 때 넓힌다.
+    /// </summary>
+    public sealed class CardDefinition
+    {
+        public string Id { get; }
+        public string Name { get; }
+
+        /// <summary>기본 SP 비용. 최종값은 수치 계산 단계(12.4 '카드 비용')를 거쳐 정수화한다.</summary>
+        public int SpCost { get; }
+
+        /// <summary>피해 계수. 피해 = 공격력 × 계수 → 수정값 → − 방어력 (DamageFormula).</summary>
+        public Fixed DamageCoefficient { get; }
+
+        public CardDefinition(string id, string name, int spCost, Fixed damageCoefficient)
+        {
+            if (spCost < 0) throw new ArgumentOutOfRangeException(nameof(spCost), "음수 비용은 쓰지 않는다");
+            Id = id ?? throw new ArgumentNullException(nameof(id));
+            Name = name ?? id;
+            SpCost = spCost;
+            DamageCoefficient = damageCoefficient;
+        }
+
+        public override string ToString() => Name;
+    }
+
+    /// <summary>
+    /// 카드 행동 (설계서 4.1, 4.6, 9.2). 카드마다 클래스를 만들지 않고 카드 정의 데이터를 읽어 실행한다.
+    /// - Judge: 사용하는 카드가 이 정의의 카드이고 Actor 가 쓸 수 있는지, 대상이 공격 범위 안의 적 유닛인지 (TargetEvaluator).
+    ///   카드가 패에 있는지는 예약 절차가 본다 (9.1).
+    /// - GetCosts: 카드 한 장(패 → 예약 구역) + SP. SP 최종값은 StatCalculator → 정수화 (12.4).
+    /// - Execute: 피해 = DamageFormula. 카드 표시(최종 피해량)도 같은 함수를 쓴다.
+    /// 판단에 쓰는 패시브 카탈로그는 ActionManager 에 넘긴 것과 같은 것을 넘긴다.
     /// </summary>
     public sealed class CardActionDefinition : ActionDefinition
     {
-        public override string Name => "카드";
+        private readonly BattleRules rules;
+        private readonly PassiveCatalog passives;
+
+        public CardDefinition Card { get; }
+
+        public CardActionDefinition(CardDefinition card, BattleRules rules = null, PassiveCatalog passives = null)
+        {
+            Card = card ?? throw new ArgumentNullException(nameof(card));
+            this.rules = rules ?? BattleRules.Default;
+            this.passives = passives ?? PassiveCatalog.Empty;
+        }
+
+        public override string Name => Card.Name;
         public override ActionCategory Category => ActionCategory.Card;
 
-        public override Judgement Judge(BattleState state, ActionArgs args) =>
-            Judgement.Fail("카드 행동은 아직 구현되지 않았습니다");
+        public static ActionRequest Request(CardActionDefinition definition, CardId card, UnitId actor, Team team,
+            UnitId target, ActionSource source = ActionSource.Player) =>
+            new ActionRequest(definition, new ActionArgs(source, team, actor, new[] { TargetRef.ForUnit(target) }, card));
+
+        public override Judgement Judge(BattleState state, ActionArgs args)
+        {
+            if (!state.Cards.TryGet(args.Card, out var card) || card.DefinitionId != Card.Id)
+                return Judgement.Fail($"{Card} 카드가 아닙니다");
+            if (card.Owner.IsValid && card.Owner != args.Actor) return Judgement.Fail($"{args.Actor} 의 카드가 아닙니다");
+            if (args.Targets.Count != 1 || args.Targets[0].Kind != TargetKind.Unit)
+                return Judgement.Fail("유닛 대상 하나가 필요합니다");
+
+            string problem = TargetEvaluator.CheckEnemyUnitInArea(state, passives, rules.Numbers, args.Team, args.Actor,
+                args.Targets[0].Unit);
+            return problem == null ? Judgement.Ok : Judgement.Fail(problem);
+        }
+
+        public override IReadOnlyList<CostEntry> GetCosts(BattleState state, ActionArgs args)
+        {
+            int sp = FinalSpCost(state, args.Team, args.Actor);
+            var costs = new List<CostEntry> { CostEntry.ForCard(args.Card) };
+            if (sp > 0) costs.Add(new CostEntry(ResourceKey.ForTeam(ResourceKind.Sp, args.Team), sp));
+            return costs;
+        }
 
         public override void Execute(RuleContext ctx, ActionArgs args)
         {
+            var target = args.Targets[0].Unit;
+            var damage = DamageFormula.Card(ctx.State, ctx.Passives, ctx.ActingTeam, args.Actor, target, Card.DamageCoefficient);
+            UnitState.ApplyDamage(ctx, target, damage, new DamageInfo(args.Actor));
+        }
+
+        /// <summary>최종 SP 비용. 카드 표시와 예약이 같이 쓴다.</summary>
+        public int FinalSpCost(BattleState state, Team team, UnitId actor)
+        {
+            var final = StatCalculator.Calculate(state, passives, team, new StatQuery(StatKind.CardCost, actor, UnitId.None),
+                Fixed.FromInt(Card.SpCost));
+            return rules.Numbers.ToInteger(final);
         }
     }
 }

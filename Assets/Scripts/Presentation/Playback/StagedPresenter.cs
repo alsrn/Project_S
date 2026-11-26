@@ -91,7 +91,7 @@ namespace ProjectS.Presentation.Playback
 
             AddStage("휘두르기", t.WindupSeconds);
             foreach (var change in bundle.Changes.Where(IsVisible))
-                AddStage($"명중: {change}", t.HitSeconds);
+                AddStage(change is UnitPositionChanged ? $"이동: {change}" : $"명중: {change}", t.HitSeconds);
             AddStage("복귀", t.RecoverySeconds);
             float boundary = clock;
             AddStage("잔광 (비차단)", t.TailSeconds);
@@ -141,7 +141,7 @@ namespace ProjectS.Presentation.Playback
         private static string CurrentLabel(Playback p) =>
             p.StartedStages == 0 ? "-" : p.Stages[p.StartedStages - 1].Label;
 
-        /// <summary>자원 소모처럼 화면에 동작이 없는 변화는 명중 단계를 만들지 않는다.</summary>
-        private static bool IsVisible(StateChange change) => !(change is ResourceChanged);
+        /// <summary>자원 소모·카드 구역 이동처럼 전장에 동작이 없는 변화는 단계를 만들지 않는다.</summary>
+        private static bool IsVisible(StateChange change) => !(change is ResourceChanged) && !(change is CardMoved);
     }
 }

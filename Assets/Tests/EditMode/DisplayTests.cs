@@ -83,14 +83,14 @@ namespace ProjectS.Core.Tests
         }
 
         [Test]
-        public void ResourceAmount_FloorsByDefault_AndNeverGoesBelowZero()
+        public void IntegerValue_FloorsByDefault_AndNeverGoesBelowZero()
         {
             var rules = NumberRules.Default;
-            Assert.AreEqual(2, rules.ToResourceAmount(Fixed.FromRaw(290)), "카드 비용 2.9 → 2");
-            Assert.AreEqual(0, rules.ToResourceAmount(Fixed.FromRaw(-150)), "하한 0 — 음수 비용은 쓰지 않는다");
+            Assert.AreEqual(2, rules.ToInteger(Fixed.FromRaw(290)), "카드 비용 2.9 → 2");
+            Assert.AreEqual(0, rules.ToInteger(Fixed.FromRaw(-150)), "하한 0 — 음수 비용은 쓰지 않는다");
 
             var ceiling = new NumberRules(RoundingMode.Floor, RoundingMode.Ceiling);
-            Assert.AreEqual(3, ceiling.ToResourceAmount(Fixed.FromRaw(210)), "방식은 설정값으로 바꾼다");
+            Assert.AreEqual(3, ceiling.ToInteger(Fixed.FromRaw(210)), "방식은 설정값으로 바꾼다");
         }
     }
 }

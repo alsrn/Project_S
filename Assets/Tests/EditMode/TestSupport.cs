@@ -19,7 +19,7 @@ namespace ProjectS.Core.Tests
         public UnitId Ally1, Ally2, Enemy1, Enemy2;
         public static ResourceKey PlayerSp => ResourceKey.ForTeam(ResourceKind.Sp, Team.Player);
 
-        public static UnitStats Stats(int hp) => new UnitStats(Fixed.FromInt(hp), Fixed.FromInt(3), Fixed.Zero, 3, 1, 5);
+        public static UnitStats Stats(int hp) => new UnitStats(Fixed.FromInt(hp), Fixed.FromInt(3), Fixed.Zero, 3, 5);
 
         public static TestBattle Create(int allyHp = 10, int enemyHp = 10, int sp = 10,
             string[] allyPassives = null, string[] enemyPassives = null)
