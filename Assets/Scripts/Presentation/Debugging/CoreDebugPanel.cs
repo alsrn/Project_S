@@ -19,11 +19,12 @@ namespace ProjectS.Presentation.Debugging
     /// 추가 방법: 메뉴 Project S > Core > 디버그 패널을 현재 씬에 추가.
     /// 설계서 13장 사례 A~G 버튼은 해당 기능이 생길 때마다 여기에 추가한다.
     ///
-    /// 전장: 아군 2(A1, A2) · 적 1(E) · 벽 1 · 숨겨진 덫 1 (4,2 — 화면 표기 (5,3)). 유닛을 고르고 초록 칸을 누르면 경로가 제안되고, '이동 확정'으로 요청한다.
+    /// 전장: 아군 2(A1, A2) · 적 2(E, E2) · 벽 1 · 숨겨진 덫 1 (4,2 — 화면 표기 (5,3)). 유닛을 고르고 초록 칸을 누르면 경로가 제안되고, '이동 확정'으로 요청한다.
     /// 카드를 누르면 대상 단계를 하나씩 고른다: 하늘색은 그 단계의 거리 조건(공격 범위 등, 예상 위치 기준), 빨강은 고를 수 있는 칸.
     /// 대상이 없는 카드는 누르는 즉시 요청한다. 카드 버튼에는 최종 피해량이 뜬다 (표시 창구, 4.4). 정의 에셋을 비워 두면 임시값을 쓴다.
     /// 공용 카드(주인 없음)는 어느 유닛을 골라도 패에 보이고, 시전자 없이 쓴다.
     /// Queue 정지(디버그 전용)를 켜 두면 승인된 행동은 Queue 에 쌓이기만 하고, '다음 행동 실행'을 눌러야 하나씩 실행된다.
+    /// '턴 종료'를 누르면 적 턴이 되고, 임시 적 AI(SimpleEnemyAI)가 다가와 공격한 뒤 턴을 넘긴다. 적 이동은 재생 묶음으로 함께 움직인다.
     /// </summary>
     public sealed class CoreDebugPanel : MonoBehaviour
     {
@@ -78,6 +79,9 @@ namespace ProjectS.Presentation.Debugging
         private MoveActionDefinition move;
         private UnitId[] allies;
         private UnitId enemy;
+        private UnitId enemy2;
+        private SimpleEnemyAI ai;
+        private int aiPlannedTurn;
         private UnitId selected;
         private CardId armedCard;
         private List<GridCoord> plannedPath;
@@ -92,6 +96,15 @@ namespace ProjectS.Presentation.Debugging
             watchdog.Advance(Time.deltaTime);
             manager.HoldQueue = holdQueue;
             manager.Update();
+
+            // 적 턴: 앞선 처리가 모두 끝나 턴 시작이 반영되면 임시 AI 가 한 번 계획해 제출한다 (7.1)
+            var turn = manager.Observe(Team.Player).State.Turn;
+            if (turn.ActiveTeam == Team.Enemy && manager.Scheduler.IsIdle && aiPlannedTurn != turn.TurnNumber)
+            {
+                aiPlannedTurn = turn.TurnNumber;
+                int count = ai.TakeTurn(manager);
+                Add($"적 AI: 요청 {count}개 + 턴 종료");
+            }
         }
 
         // ---------------- 전투 준비 ----------------
@@ -109,6 +122,7 @@ namespace ProjectS.Presentation.Debugging
                 setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(2, 2)),
             };
             enemy = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(5, 2));
+            enemy2 = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(6, 4));
             setup.AddMapObject("wall", Fixed.FromInt(5), new GridCoord(3, 1));
             var trap = setup.AddTrap(new GridCoord(4, 2));
             if (trapDiscoveredAtStart) setup.MarkDiscovered(trap);
@@ -136,6 +150,7 @@ namespace ProjectS.Presentation.Debugging
             labels[allies[0]] = "A1";
             labels[allies[1]] = "A2";
             labels[enemy] = "E";
+            labels[enemy2] = "E2";
 
             var log = new UnityBattleLog();
             presenter = new StagedPresenter(() => timing, Add);
@@ -146,6 +161,9 @@ namespace ProjectS.Presentation.Debugging
             };
             display = new BattleDisplay(manager);
             move = new MoveActionDefinition(rules);
+            ai = new SimpleEnemyAI(new SkillActionDefinition("적 기본 공격", SkillDefinition.BasicAttack(Fixed.FromPercent(100)), rules,
+                manager.Passives), rules);
+            aiPlannedTurn = -1;
             // 카드 행동은 ActionManager 와 같은 패시브 카탈로그로 만든다
             foreach (var id in cards.Keys.ToList()) cards[id] = new CardActionDefinition(cards[id].Card, rules, manager.Passives);
             selected = allies[0];
@@ -305,6 +323,21 @@ namespace ProjectS.Presentation.Debugging
             if (GUILayout.Button("전투 초기화")) ResetBattle();
             GUILayout.EndHorizontal();
 
+            var turnNow = manager.Observe(Team.Player).State.Turn;
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"턴 {turnNow.TurnNumber} — {(turnNow.ActiveTeam == Team.Player ? "플레이어" : "적")} 턴", GUILayout.Width(160));
+            GUI.enabled = turnNow.ActiveTeam == Team.Player;
+            if (GUILayout.Button("턴 종료 (Queue 뒤에 종료 표식)", GUILayout.Width(220)))
+            {
+                var result = manager.EndTurn(Team.Player);
+                Add(result.Accepted ? "턴 종료 요청" : $"턴 종료 거부: {result.Reason}");
+                Disarm();
+                plannedPath = null;
+            }
+
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+
             // 화면 값은 표시 창구로만 읽는다 (설계서 4.4). 후보 표시는 예상 장부 기준 (절대 규칙 7).
             var snapshot = display.Snapshot(Team.Player);
             var projected = manager.Project(Team.Player);
@@ -355,6 +388,8 @@ namespace ProjectS.Presentation.Debugging
             GUILayout.Label($"SP 현재 {sp.Current}, 예약 {sp.Reserved}, 사용 가능 {sp.Available}   " +
                             $"덱 {current.Zone(CardZone.Deck).Count} · 버린 카드 {current.Zone(CardZone.Discard).Count}");
             DrawQueueControls();
+            if (manager.Scheduler.PlayingGroup.Count > 1)
+                GUILayout.Label($"재생 묶음: {string.Join(", ", manager.Scheduler.PlayingGroup)}");
             foreach (var view in presenter.Views)
                 GUILayout.Label($"재생: {view.Action}  [{view.Stage}]" + (view.BoundaryReached ? "  (경계 지남)" : ""));
 

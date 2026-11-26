@@ -29,7 +29,12 @@ namespace ProjectS.Core.Actions
                 if (!state.Grid.IsOnGrid(actor.Id)) return Judgement.Fail($"{actor} 는 전장에 없습니다");
             }
 
-            // TODO(설계서 4.5, 7.2): 현재 턴 진영 확인과 턴 종료 이후 요청 잠금은 턴 기능 단계에서 추가한다.
+            // 턴 확인 (4.5, 7.2): 시스템 행동이 아니면 지금 그 진영의 턴이어야 한다. 최초 Validate 는 예상 장부로 보므로
+            // 턴 종료를 넣은 뒤의 요청은 여기서 거부된다(턴 잠금). 턴 흐름 없이 쓰는 장부(ActiveTeam = Neutral)는 확인하지 않는다.
+            var active = state.Turn.ActiveTeam;
+            if (args.Source != ActionSource.System && active != Team.Neutral && active != args.Team)
+                return Judgement.Fail($"지금은 {args.Team} 의 턴이 아닙니다");
+
             return definition.Judge(context, args);
         }
     }

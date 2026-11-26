@@ -25,8 +25,10 @@ namespace ProjectS.Core.Visibility
                 }
             }
 
+            // 6.3 [잠정 · 디자인 확인]: 적 진영은 플레이어의 카드 영역을 제외한 전장 전체를 본다. 카드 영역은 지금 플레이어 카드뿐이다.
+            if (viewer == Team.Enemy) observed.Cards.ClearAll();
+
             // TODO(설계서 6.3, 부록 A-10): 발견되지 않은 적 패시브를 제거한다.
-            // TODO(설계서 6.3): 적 진영의 관측 장부에서는 플레이어의 카드 영역을 제외한다 [잠정 · 디자인 확인] (부록 A-9).
 
             return new ObservedState(viewer, observed);
         }

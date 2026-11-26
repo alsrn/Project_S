@@ -164,6 +164,26 @@ namespace ProjectS.Core.Rules
         public override string ToString() => $"{MapObject} 발견";
     }
 
+    /// <summary>턴 기록 이전 값 → 새 값 (진영과 턴 수).</summary>
+    public sealed class TurnChanged : StateChange
+    {
+        public Team TeamBefore { get; }
+        public Team TeamAfter { get; }
+        public int NumberBefore { get; }
+        public int NumberAfter { get; }
+
+        public TurnChanged(Team teamBefore, Team teamAfter, int numberBefore, int numberAfter)
+        {
+            TeamBefore = teamBefore;
+            TeamAfter = teamAfter;
+            NumberBefore = numberBefore;
+            NumberAfter = numberAfter;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => TurnManager.WriteTurn(state, this, out mismatch);
+        public override string ToString() => $"턴 {TeamBefore} {NumberBefore} → {TeamAfter} {NumberAfter}";
+    }
+
     /// <summary>카드의 구역 이전 값 → 새 값 (예약 구역 → 버린 카드 등, 설계서 9.2).</summary>
     public sealed class CardMoved : StateChange
     {

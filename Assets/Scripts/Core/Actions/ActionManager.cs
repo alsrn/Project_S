@@ -78,8 +78,8 @@ namespace ProjectS.Core.Actions
         private readonly IBattleLog log;
         private readonly BattleRules rules;
 
-        private ResultBundle playingBundle;
-        private IPlayback playback;
+        /// <summary>재생 중인 행동(재생 묶음이면 여럿)과 그 결과 묶음·연출. 원본 반영 전이다.</summary>
+        private List<PlayingEntry> playing;
 
         /// <summary>
         /// 알림 (설계서 11.4). UI 갱신·기록 전용이다. 구독자가 없어도, 구독자가 예외를 던져도 전투 결과는 같다.
@@ -183,10 +183,27 @@ namespace ProjectS.Core.Actions
             return SubmitResult.Accept(instance.Id);
         }
 
+        // ---------------- 턴 ----------------
+
+        /// <summary>
+        /// 턴 종료 요청 (설계서 4.5, 7.2). Queue 뒤에 '턴 종료' → '상대 턴 시작' 시스템 행동을 차례로 넣는다 —
+        /// 앞선 행동이 모두 끝난 뒤 처리되는 종료 표식이다. 예상 장부에서는 곧바로 상대 턴이 되므로,
+        /// 그 뒤 이 진영의 요청은 최초 Validate 에서 거부된다 (턴 잠금).
+        /// </summary>
+        public SubmitResult EndTurn(Team team)
+        {
+            var end = Submit(TurnActions.EndRequest(team));
+            if (!end.Accepted) return end;
+            var start = Submit(TurnActions.StartRequest(TurnManager.Opponent(team), rules));
+            if (!start.Accepted) log.Error($"[턴] 턴 시작 요청이 거부되었습니다: {start.Reason}");
+            return end;
+        }
+
         // ---------------- 실행 ----------------
 
         /// <summary>
         /// 파이프라인을 진행한다. 매 프레임 불러도 되고, 연출이 없으면 한 번에 Queue 끝까지 진행된다.
+        /// 연속된 적 이동은 재생 묶음 하나로 함께 계산·재생·반영한다 (7.3).
         /// </summary>
         public void Update()
         {
@@ -209,19 +226,71 @@ namespace ProjectS.Core.Actions
 
                 if (releasedSteps > 0) releasedSteps--;
 
-                var judgement = ActionValidator.Revalidate(original, next);
-                if (!judgement.IsOk)
+                var members = new List<ActionInstance> { next };
+                if (IsBatchable(next))
+                    while (scheduler.Queued.Count > 0 && IsBatchable(scheduler.Queued[0])) members.Add(scheduler.TakeNext());
+
+                StartGroup(members);
+            }
+        }
+
+        /// <summary>재생 묶음에 들어가는 행동: 적 진영의 이동 [잠정] (7.3).</summary>
+        private static bool IsBatchable(ActionInstance action) =>
+            action.Args.Team == Team.Enemy && action.Definition.Category == ActionCategory.Move;
+
+        /// <summary>
+        /// 행동 하나 또는 재생 묶음 하나를 시작한다.
+        /// 묶음: 첫 행동을 실행할 때 원본의 사본(묶음 사본)을 하나 만들고, 묶음 안의 행동을 그 위에서 순서대로 Revalidate·계산한다.
+        /// 그래서 두 번째 행동은 첫 번째 행동의 결과가 반영된 상태에서 계산된다. 판정은 여전히 한 행동씩 직렬이다 (7.3).
+        /// Revalidate 실패는 재생할 연출이 없으므로 즉시 처리한다 (10.2). 나머지는 함께 재생하고 묶음 전체의 경계에서 한 번에 반영한다.
+        /// 묶음 안에서 한 적이 중단되면 같은 Actor 취소 규칙을 그대로 적용하고 나머지는 계속 계산한다.
+        /// </summary>
+        private void StartGroup(List<ActionInstance> members)
+        {
+            bool isBatch = members.Count > 1;
+            var basis = isBatch ? original.Clone() : original;
+            var started = new List<PlayingEntry>();
+            var interruptedMovers = new HashSet<UnitId>();
+            var failedMovers = new HashSet<UnitId>();
+            var deferred = new List<ActionInstance>();
+
+            foreach (var action in members)
+            {
+                var actor = action.Args.Actor;
+                if (actor.IsValid && (interruptedMovers.Contains(actor) || failedMovers.Contains(actor)))
                 {
-                    FailBeforeExecution(next, judgement.Reason);
+                    // 같은 Actor 의 앞 이동이 실패·중단됨 (10.2): 아직 실행하지 않은 행동이므로 Queue 로 되돌려 같은 규칙으로 취소한다
+                    deferred.Add(action);
                     continue;
                 }
 
-                var bundle = ComputeOnCopy(next);
-                next.Status = ActionStatus.Playing;
-                scheduler.SetPlaying(next);
-                playingBundle = bundle;
-                playback = StartPlayback(next, bundle);
+                var judgement = ActionValidator.Revalidate(basis, action);
+                if (!judgement.IsOk)
+                {
+                    FailBeforeExecution(action, judgement.Reason);
+                    if (action.Definition.Category == ActionCategory.Move) failedMovers.Add(actor);
+                    continue;
+                }
+
+                var ctx = ComputeOnCopy(basis, action);
+                if (isBatch) basis = ctx.State;
+                if (ctx.Bundle.Outcome == ActionOutcome.Interrupted && action.Definition.Category == ActionCategory.Move)
+                    interruptedMovers.Add(actor);
+
+                action.Status = ActionStatus.Playing;
+                started.Add(new PlayingEntry(action, ctx.Bundle));
             }
+
+            // 실행 전 실패한 이동의 후속은 즉시 취소, 중단된 이동의 후속은 그 이동의 반영 시점에 취소 (10.2)
+            scheduler.RequeueFront(deferred);
+            foreach (var action in deferred.Where(a => failedMovers.Contains(a.Args.Actor)))
+                Cancel(new[] { action.Id }, $"{action.Args.Actor} 의 이동이 실행 전에 실패해 취소");
+
+            if (started.Count == 0) return;
+            scheduler.SetPlaying(started.Select(e => e.Action).ToList());
+            playing = started;
+            foreach (var entry in started) entry.Playback = StartPlayback(entry.Action, entry.Bundle);
+            if (isBatch) log.Info($"[재생 묶음] {string.Join(", ", started.Select(e => e.Action))}");
         }
 
         /// <summary>
@@ -238,15 +307,14 @@ namespace ProjectS.Core.Actions
                 action.Reason = reason;
             }
 
-            playingBundle = null;
-            playback = null;
+            playing = null;
             log.Info($"[전투 종료] {reason}");
         }
 
-        /// <summary>원본의 사본을 만들어 행동을 끝까지 계산한다. 원본은 바뀌지 않는다.</summary>
-        private ResultBundle ComputeOnCopy(ActionInstance action)
+        /// <summary>기준 장부(원본 또는 묶음 사본)의 사본을 만들어 행동을 끝까지 계산한다. 기준 장부는 바뀌지 않는다.</summary>
+        private RuleContext ComputeOnCopy(BattleState basis, ActionInstance action)
         {
-            var ctx = new RuleContext(original, RuleMode.Actual, random, passives, log);
+            var ctx = new RuleContext(basis, RuleMode.Actual, random, passives, log);
             try
             {
                 ActionExecution.Run(ctx, action.Definition, action.Args, action.ReservedCosts);
@@ -259,31 +327,50 @@ namespace ProjectS.Core.Actions
 
             // 실패 유형별 후속 정책 (10.3-2): 이동이 목적지에 못 가면 같은 Actor 의 남은 행동을 취소 대상으로 기록
             AddSameActorCancellations(action, ctx.Bundle);
-            return ctx.Bundle;
+            return ctx;
         }
 
-        /// <summary>필수 연출 경계: 상태 변화, Queue 취소, 알림을 한 번에 처리한다.</summary>
+        /// <summary>
+        /// 필수 연출 경계: 상태 변화, Queue 취소, 알림을 한 번에 처리한다.
+        /// 재생 묶음이면 묶음 전체의 경계에서, 묶음의 행동 순서대로 한 번에 반영한다 (7.3).
+        /// </summary>
         private void CommitPlaying()
         {
-            var action = scheduler.Playing;
-            var bundle = playingBundle;
+            var entries = playing;
             scheduler.ClearPlaying();
-            playingBundle = null;
-            playback = null;
+            playing = null;
 
-            ResultApplier.Apply(original, bundle, log);
+            foreach (var entry in entries)
+            {
+                var action = entry.Action;
+                var bundle = entry.Bundle;
+                ResultApplier.Apply(original, bundle, log);
 
-            // 재생 중에 새로 들어온 같은 Actor 의 행동도 '남은 Queue 행동'이므로 다시 모은다.
-            AddSameActorCancellations(action, bundle);
-            var cancelled = Cancel(bundle.Cancellations, $"{action} 의 이동이 목적지에 닿지 못해 취소");
+                // 재생 중에 새로 들어온 같은 Actor 의 행동도 '남은 Queue 행동'이므로 다시 모은다.
+                AddSameActorCancellations(action, bundle);
+                var cancelled = Cancel(bundle.Cancellations, $"{action} 의 이동이 목적지에 닿지 못해 취소");
 
-            action.Status = bundle.Outcome == ActionOutcome.Completed ? ActionStatus.Completed : ActionStatus.Interrupted;
-            action.Reason = bundle.OutcomeReason;
-            log.Info($"[반영] {action} {action.Status} — {string.Join(" / ", bundle.Changes)}");
-            Publish(new ActionFinishedNotice(action, bundle.Changes, cancelled));
+                action.Status = bundle.Outcome == ActionOutcome.Completed ? ActionStatus.Completed : ActionStatus.Interrupted;
+                action.Reason = bundle.OutcomeReason;
+                log.Info($"[반영] {action} {action.Status} — {string.Join(" / ", bundle.Changes)}");
+                Publish(new ActionFinishedNotice(action, bundle.Changes, cancelled));
+            }
 
             // TODO(설계서 1.2, 10.3-4): StageRuleEvaluator 의 승패 판정을 여기서 한다.
             //  동시 전멸 시 판정 등 종료 조건은 [미정] — 스테이지 흐름 단계에서 정한다.
+        }
+
+        private sealed class PlayingEntry
+        {
+            public readonly ActionInstance Action;
+            public readonly ResultBundle Bundle;
+            public IPlayback Playback;
+
+            public PlayingEntry(ActionInstance action, ResultBundle bundle)
+            {
+                Action = action;
+                Bundle = bundle;
+            }
         }
 
         /// <summary>Revalidate 실패: 미실행 종료. 재생할 연출이 없으므로 취소는 즉시 반영한다 (10.2).</summary>
@@ -357,19 +444,25 @@ namespace ProjectS.Core.Actions
             }
         }
 
-        /// <summary>연출이 없거나 실패해도 경계는 반드시 도달한다 (4.3).</summary>
+        /// <summary>연출이 없거나 실패해도 경계는 반드시 도달한다 (4.3). 재생 묶음은 모든 행동의 경계가 지나야 경계다.</summary>
         private bool IsBoundaryReached()
         {
-            if (playback == null) return true;
-            try
+            if (playing == null) return true;
+            foreach (var entry in playing)
             {
-                return playback.BoundaryReached;
+                if (entry.Playback == null) continue;
+                try
+                {
+                    if (!entry.Playback.BoundaryReached) return false;
+                }
+                catch (Exception e)
+                {
+                    log.Error($"[연출 실패] {entry.Action}: {e}");
+                    entry.Playback = null;
+                }
             }
-            catch (Exception e)
-            {
-                log.Error($"[연출 실패] {scheduler.Playing}: {e}");
-                return true;
-            }
+
+            return true;
         }
 
         private SubmitResult Reject(ActionRequest request, string reason)

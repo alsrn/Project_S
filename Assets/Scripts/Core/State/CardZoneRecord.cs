@@ -90,6 +90,16 @@ namespace ProjectS.Core.State
 
         internal CardId IssueId() => new CardId(++lastIssuedId);
 
+        /// <summary>관측 장부에서 카드 영역을 통째로 지울 때만 쓴다 (적 진영의 관측 장부, 6.3).</summary>
+        internal void ClearAll()
+        {
+            cards.Clear();
+            deck.Clear();
+            hand.Clear();
+            reserved.Clear();
+            discard.Clear();
+        }
+
         internal void Add(CardRecord card, CardZone zone)
         {
             cards.Add(card.Id, card);

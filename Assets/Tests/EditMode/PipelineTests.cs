@@ -188,7 +188,7 @@ namespace ProjectS.Core.Tests
         }
 
         [Test]
-        public void PlayerMoveWhilePlayerMovePlaying_IsRejected_CardAndEnemyMoveAreNot()
+        public void PlayerMoveWhilePlayerMovePlaying_IsRejected_CardIsNot_PolicyIsNotAppliedToEnemy()
         {
             var b = TestBattle.Create();
             var presenter = new ManualPresenter();
@@ -207,8 +207,9 @@ namespace ProjectS.Core.Tests
             Assert.IsFalse(secondMove.Accepted);
             Assert.IsNotNull(secondMove.Reason, "거부 사유를 표시한다");
             Assert.IsTrue(card.Accepted, "카드 요청은 승인");
-            Assert.IsTrue(enemyMove.Accepted, "적 요청에는 이 정책을 적용하지 않는다");
-            Assert.AreEqual(1, manager.RejectedMovesWhilePlaying, "거부 횟수를 기록한다");
+            Assert.IsFalse(enemyMove.Accepted, "플레이어 턴이라 턴 확인에서 거부된다 (7.2)");
+            StringAssert.Contains("턴", enemyMove.Reason);
+            Assert.AreEqual(1, manager.RejectedMovesWhilePlaying, "적 요청에는 입력 승인 정책을 적용하지 않는다 — 거부 횟수에 들어가지 않는다");
         }
 
         [Test]

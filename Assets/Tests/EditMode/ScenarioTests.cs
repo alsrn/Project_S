@@ -199,8 +199,70 @@ namespace ProjectS.Core.Tests
             Assert.AreEqual(2, state.Resources.Get(TestBattle.PlayerSp).Reserved, "A 반영 뒤에도 B 카드의 SP 예약은 그대로 (변화량 기록)");
         }
 
-        [Test, Ignore("적 이동 재생 묶음(7.3)이 필요")]
-        public void F_EnemyMoveBatch() { }
+        /// <summary>
+        /// 13.6: 연속된 적 이동은 재생 묶음 하나. 묶음 사본 위에서 직렬로 Revalidate·계산하므로 두 번째 적은 첫 번째 적의 결과 위에서 계산되고,
+        /// 원본 반영은 묶음 전체의 경계에서 한 번에 한다. 묶음 안의 한 적이 막혀도 나머지는 계속 계산한다.
+        /// </summary>
+        [Test]
+        public void F_EnemyMoveBatch()
+        {
+            var setup = new BattleSetup(6, 3);
+            setup.AddUnit("ally", Team.Player, Stats(), C(0, 1));
+            var e1 = setup.AddUnit("enemy", Team.Enemy, Stats(), C(4, 0));
+            var e2 = setup.AddUnit("enemy", Team.Enemy, Stats(), C(5, 1));
+            setup.SetTurn(Team.Enemy, 1);
+            var state = setup.Build();
+            var presenter = new ManualPresenter();
+            var manager = new ActionManager(state, new SeededRandom(1), null, presenter);
+
+            // E2 의 도착 칸 (4,0) 은 원본에서는 E1 이 서 있다 — 묶음 사본에서 E1 이 먼저 비켜야 멈출 수 있다
+            Assert.IsTrue(manager.Submit(MoveActionDefinition.Request(e1, Team.Enemy, new[] { C(4, 1) }, source: ActionSource.Enemy)).Accepted);
+            Assert.IsTrue(manager.Submit(MoveActionDefinition.Request(e2, Team.Enemy, new[] { C(5, 0), C(4, 0) }, source: ActionSource.Enemy)).Accepted);
+            var queued = manager.Scheduler.Queued.ToList();
+
+            manager.Update();
+
+            CollectionAssert.AreEqual(new[] { queued[0], queued[1] }, manager.Scheduler.PlayingGroup.ToList(), "E1·E2 가 한 묶음으로 동시에 재생");
+            Assert.AreEqual(2, presenter.Started, "묶음의 연출이 함께 시작");
+            Assert.IsTrue(state.Grid.TryGetPosition(e1, out var e1Now) && e1Now == C(4, 0), "재생 중에는 원본 그대로");
+
+            presenter.FinishAll();
+            manager.Update();
+
+            Assert.IsTrue(state.Grid.TryGetPosition(e1, out var e1End) && e1End == C(4, 1));
+            Assert.IsTrue(state.Grid.TryGetPosition(e2, out var e2End) && e2End == C(4, 0), "묶음 사본 위에서 직렬 계산 — E1 이 비운 칸에 멈춤");
+            Assert.AreEqual(ActionStatus.Completed, queued[0].Status);
+            Assert.AreEqual(ActionStatus.Completed, queued[1].Status);
+        }
+
+        [Test]
+        public void F_EnemyMoveBatch_FailedMemberDoesNotStopTheRest()
+        {
+            var setup = new BattleSetup(6, 3);
+            setup.AddUnit("ally", Team.Player, Stats(), C(0, 1));
+            var e1 = setup.AddUnit("enemy", Team.Enemy, Stats(), C(5, 0));
+            var e2 = setup.AddUnit("enemy", Team.Enemy, Stats(), C(5, 2));
+            var wallSpot = C(4, 0);
+            setup.SetTurn(Team.Enemy, 1);
+            var state = setup.Build();
+            var presenter = new ManualPresenter();
+            var manager = new ActionManager(state, new SeededRandom(1), null, presenter);
+
+            Assert.IsTrue(manager.Submit(MoveActionDefinition.Request(e1, Team.Enemy, new[] { wallSpot }, source: ActionSource.Enemy)).Accepted);
+            Assert.IsTrue(manager.Submit(MoveActionDefinition.Request(e2, Team.Enemy, new[] { C(4, 2) }, source: ActionSource.Enemy)).Accepted);
+            var queued = manager.Scheduler.Queued.ToList();
+            var player = state.Units.InDeployOrder(Team.Player).First().Id;
+            state.Grid.RemoveUnit(player);
+            state.Grid.PlaceUnit(player, wallSpot); // 원본에서 E1 의 도착 칸이 막혔다
+
+            manager.Update();
+            Assert.AreEqual(ActionStatus.Failed, queued[0].Status, "E1 은 묶음 사본에서 Revalidate 실패");
+            CollectionAssert.AreEqual(new[] { queued[1] }, manager.Scheduler.PlayingGroup.ToList(), "나머지는 계속");
+
+            presenter.FinishAll();
+            manager.Update();
+            Assert.IsTrue(state.Grid.TryGetPosition(e2, out var end) && end == C(4, 2));
+        }
 
         [Test, Ignore("관측 장부의 미발견 패시브 제거가 필요 (반응 연쇄 미리보기는 ReactionAndStatTests 에서 부분 확인)")]
         public void G_PassiveChainAndPreview() { }

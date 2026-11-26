@@ -35,6 +35,24 @@ namespace ProjectS.Core.Rules
         Discard,
     }
 
+    /// <summary>턴 시작 처리의 수치 [임시값] (7.2). 개별 수치는 [미정] (14.3.2) — 값을 바꿔도 구조는 바뀌지 않는다.</summary>
+    public sealed class TurnRules
+    {
+        /// <summary>임시값: 플레이어 턴 시작 시 SP 를 10 으로, 패가 5장이 될 때까지 뽑는다.</summary>
+        public static readonly TurnRules Default = new TurnRules(10, 5);
+
+        public int SpMax { get; }
+        public int HandSize { get; }
+
+        public TurnRules(int spMax, int handSize)
+        {
+            if (spMax < 0) throw new ArgumentOutOfRangeException(nameof(spMax));
+            if (handSize < 0) throw new ArgumentOutOfRangeException(nameof(handSize));
+            SpMax = spMax;
+            HandSize = handSize;
+        }
+    }
+
     /// <summary>
     /// 전투 규칙 설정값 묶음. 불변이며 생성자로 전달한다 (CLAUDE.md 절대 규칙 12).
     /// 잠정값을 코드에 박지 않고 여기서 받는다 — 값을 바꿔도 구조는 바뀌지 않는다.
@@ -50,11 +68,14 @@ namespace ProjectS.Core.Rules
         /// <summary>[잠정 · 디자인 확인] 취소 사유와 상관없이 패로 복귀 (9.2).</summary>
         public CardCancelDestination CardCancel { get; }
 
-        public BattleRules(NumberRules numbers, MovementRules movement, CardCancelDestination cardCancel)
+        public TurnRules Turn { get; }
+
+        public BattleRules(NumberRules numbers, MovementRules movement, CardCancelDestination cardCancel, TurnRules turn = null)
         {
             Numbers = numbers ?? throw new ArgumentNullException(nameof(numbers));
             Movement = movement ?? throw new ArgumentNullException(nameof(movement));
             CardCancel = cardCancel;
+            Turn = turn ?? TurnRules.Default;
         }
     }
 }
