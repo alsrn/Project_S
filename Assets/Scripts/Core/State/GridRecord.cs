@@ -106,6 +106,16 @@ namespace ProjectS.Core.State
 
         public bool IsOnGrid(UnitId unit) => unitPositions.ContainsKey(unit);
 
+        /// <summary>이 칸에 놓인 맵 오브젝트 전부 (점유하는 벽과 점유하지 않는 덫 모두). ID 순서.</summary>
+        public IEnumerable<MapObjectId> MapObjectsAt(GridCoord c)
+        {
+            var found = new List<MapObjectId>();
+            foreach (var pair in objectPositions)
+                if (pair.Value == c) found.Add(pair.Key);
+            found.Sort((a, b) => a.Value.CompareTo(b.Value));
+            return found;
+        }
+
         // ---- GridSystem 전용 저수준 쓰기 (위치와 점유 색인을 함께 갱신) ----
 
         internal void SetTile(GridCoord c, TileRecord tile) => tiles[Index(c)] = tile;
@@ -137,6 +147,13 @@ namespace ProjectS.Core.State
         {
             objectPositions[mapObject] = c;
             occupants[Index(c)] = OccupantRef.ForMapObject(mapObject);
+        }
+
+        /// <summary>칸을 점유하지 않는 오브젝트(덫). 위치만 적는다 — 유닛이 그 칸에 들어설 수 있다.</summary>
+        internal void PlaceFloorObject(MapObjectId mapObject, GridCoord c)
+        {
+            Index(c);
+            objectPositions[mapObject] = c;
         }
 
         internal void RemoveMapObject(MapObjectId mapObject)

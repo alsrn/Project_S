@@ -60,6 +60,7 @@ namespace ProjectS.Core.Diagnostics
             {
                 o.Hp -= Fixed.One;
                 o.IsDestroyed = !o.IsDestroyed;
+                o.IsTriggered = !o.IsTriggered;
             }
 
             // 자원

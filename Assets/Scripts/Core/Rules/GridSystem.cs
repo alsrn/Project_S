@@ -138,14 +138,15 @@ namespace ProjectS.Core.Rules
         }
 
         /// <summary>
-        /// 확정 경로를 한 칸씩 걷는다: 칸마다 MoveUnit → '칸 진입' 반응 지점 (8.3). 이동 행동과 지정 이동 효과가 같이 쓴다.
-        /// 걷던 유닛이 쓰러지거나 행동이 중단되면 멈춘다. 끝까지 걸었으면 true.
+        /// 확정 경로를 한 칸씩 걷는다: 칸마다 MoveUnit → 오브젝트 처리(덫) → '칸 진입' 반응 지점 (8.3).
+        /// 이동 행동과 지정 이동 효과가 같이 쓴다. 걷던 유닛이 쓰러지거나 행동이 중단되면(덫 등) 멈춘다. 끝까지 걸었으면 true.
         /// </summary>
         public static bool WalkPath(RuleContext ctx, UnitId unit, IReadOnlyList<GridCoord> path)
         {
             foreach (var step in path)
             {
                 MoveUnit(ctx, unit, step);
+                MapObjectState.OnUnitEntered(ctx, unit, step);
                 Passives.PassiveRunner.OnTileEntered(ctx, unit, step);
 
                 if (!ctx.State.Units.TryGet(unit, out var mover) || mover.IsDefeated) return false;
@@ -160,6 +161,7 @@ namespace ProjectS.Core.Rules
         {
             if (!ctx.State.Grid.TryGetPosition(unit, out var from) || from == to) return;
             ctx.Emit(new UnitPositionChanged(unit, from, to));
+            MapObjectState.OnUnitEntered(ctx, unit, to);
             Passives.PassiveRunner.OnTileEntered(ctx, unit, to);
         }
 

@@ -16,8 +16,15 @@ namespace ProjectS.Core.State
         public Fixed Hp { get; internal set; }
         public bool IsDestroyed { get; internal set; }
 
-        /// <summary>발견 전까지 존재 자체를 숨기는 요소인지 (설계서 6.2). 현재는 덫뿐 [잠정].</summary>
+        /// <summary>
+        /// 발견 전까지 존재 자체를 숨기는 요소인지 (설계서 6.2). 현재는 덫뿐 [잠정] — 숨김 요소 = 덫으로 다룬다.
+        /// 이 값은 '숨김 요소인가'라는 정의이고 바뀌지 않는다. 발견 여부는 장부의 발견 기록에 있다.
+        /// 덫은 칸을 점유하지 않는다 (칸 위에 깔려 있고 유닛이 그 칸에 들어설 수 있다).
+        /// </summary>
         public bool IsHidden { get; }
+
+        /// <summary>덫이 이미 발동했는지. 발동한 덫은 남아 있지만 다시 작동하지 않는다 (CLAUDE.md 「v3 반영 전 변경」).</summary>
+        public bool IsTriggered { get; internal set; }
 
         internal MapObjectRecord(MapObjectId id, string kind, Fixed maxHp, bool isHidden)
         {
@@ -36,6 +43,7 @@ namespace ProjectS.Core.State
             Hp = source.Hp;
             IsDestroyed = source.IsDestroyed;
             IsHidden = source.IsHidden;
+            IsTriggered = source.IsTriggered;
         }
 
         internal MapObjectRecord Clone() => new MapObjectRecord(this);
@@ -74,5 +82,8 @@ namespace ProjectS.Core.State
         internal MapObjectId IssueId() => new MapObjectId(++lastIssuedId);
 
         internal void Add(MapObjectRecord mapObject) => objects.Add(mapObject.Id, mapObject);
+
+        /// <summary>관측 장부에서 모르는 요소를 지울 때만 쓴다 (VisibilitySystem, 6.2).</summary>
+        internal void Remove(MapObjectId id) => objects.Remove(id);
     }
 }

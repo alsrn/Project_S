@@ -61,6 +61,18 @@ namespace ProjectS.Core.Rules
             ctx.Emit(new ResourceChanged(key, -amount, -amount));
         }
 
+        /// <summary>
+        /// 덫 발동: 그 순간 이동 예산을 0 으로 (8.2 [확정]). 사용 가능량을 0 으로 만든다 — 다른 예약분(있다면)은 그대로 둔다.
+        /// 같은 Actor 의 후속 행동은 이동 중단 규칙(10.2)으로 취소되며 예약이 풀린다.
+        /// </summary>
+        public static void ZeroMoveBudget(RuleContext ctx, UnitId unit)
+        {
+            var key = ResourceKey.ForUnit(ResourceKind.MoveBudget, unit);
+            if (!ctx.State.Resources.Has(key)) return;
+            int available = ctx.State.Resources.Get(key).Available;
+            if (available > 0) ctx.Emit(new ResourceChanged(key, -available, 0));
+        }
+
         // ---------------- 문 2 ----------------
 
         internal static bool WriteChange(BattleState state, ResourceChanged change, out string mismatch)

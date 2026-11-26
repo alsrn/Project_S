@@ -25,7 +25,7 @@ namespace ProjectS.Core.Diagnostics
             foreach (var o in state.MapObjects.All)
             {
                 string position = state.Grid.TryGetPosition(o.Id, out var c) ? c.ToString() : "격자 밖";
-                sb.AppendLine($"[오브젝트] {o} HP {o.Hp}/{o.MaxHp} 파괴 {o.IsDestroyed} 숨김 {o.IsHidden} 위치 {position}");
+                sb.AppendLine($"[오브젝트] {o} HP {o.Hp}/{o.MaxHp} 파괴 {o.IsDestroyed} 숨김 {o.IsHidden} 발동 {o.IsTriggered} 위치 {position}");
             }
 
             foreach (var r in state.Resources.All) sb.AppendLine($"[자원] {r.Key} {r.Value}");

@@ -53,9 +53,15 @@ namespace ProjectS.Core.Display
         public readonly bool ProjectedDestroyed;
         public readonly GridCoord? Position;
 
+        /// <summary>덫인지 (발견된 덫만 들어온다).</summary>
+        public readonly bool IsTrap;
+        public readonly bool IsTriggered;
+
         internal MapObjectDisplay(MapObjectId id, string kind, long maxHp, long hp, long projectedHp, bool isDestroyed,
-            bool projectedDestroyed, GridCoord? position)
+            bool projectedDestroyed, GridCoord? position, bool isTrap, bool isTriggered)
         {
+            IsTrap = isTrap;
+            IsTriggered = isTriggered;
             Id = id;
             Kind = kind;
             MaxHp = maxHp;
@@ -155,7 +161,8 @@ namespace ProjectS.Core.Display
                 var p = projected.MapObjects.TryGet(o.Id, out var po) ? po : o;
                 mapObjects.Add(new MapObjectDisplay(o.Id, o.Kind, numbers.ToDisplay(o.MaxHp), numbers.ToDisplay(o.Hp),
                     numbers.ToDisplay(p.Hp), o.IsDestroyed, p.IsDestroyed,
-                    current.Grid.TryGetPosition(o.Id, out var pos) ? pos : (GridCoord?)null));
+                    current.Grid.TryGetPosition(o.Id, out var pos) ? pos : (GridCoord?)null,
+                    MapObjectState.IsTrap(o), o.IsTriggered));
             }
 
             var resources = current.Resources.All

@@ -130,6 +130,40 @@ namespace ProjectS.Core.Rules
             $"{MapObject} 위치 {From?.ToString() ?? "격자 밖"} → {To?.ToString() ?? "격자 밖"}";
     }
 
+    /// <summary>덫 발동 상태 이전 값 → 새 값.</summary>
+    public sealed class MapObjectTriggeredChanged : StateChange
+    {
+        public MapObjectId MapObject { get; }
+        public bool Before { get; }
+        public bool After { get; }
+
+        public MapObjectTriggeredChanged(MapObjectId mapObject, bool before, bool after)
+        {
+            MapObject = mapObject;
+            Before = before;
+            After = after;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) =>
+            MapObjectState.WriteTriggered(state, this, out mismatch);
+        public override string ToString() => $"{MapObject} 발동 {Before} → {After}";
+    }
+
+    /// <summary>숨김 요소의 발견 (6.2). 발견 기록에 더한다 — 발견은 되돌리지 않는다.</summary>
+    public sealed class MapObjectDiscovered : StateChange
+    {
+        public MapObjectId MapObject { get; }
+
+        public MapObjectDiscovered(MapObjectId mapObject)
+        {
+            MapObject = mapObject;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) =>
+            MapObjectState.WriteDiscovered(state, this, out mismatch);
+        public override string ToString() => $"{MapObject} 발견";
+    }
+
     /// <summary>카드의 구역 이전 값 → 새 값 (예약 구역 → 버린 카드 등, 설계서 9.2).</summary>
     public sealed class CardMoved : StateChange
     {

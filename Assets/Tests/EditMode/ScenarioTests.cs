@@ -61,8 +61,42 @@ namespace ProjectS.Core.Tests
             Assert.IsTrue(state.Grid.TryGetPosition(a, out var end) && end == C(3, 0));
         }
 
-        [Test, Ignore("이동 행동, 덫, 관측 장부의 숨김 요소 제거, 발견 기록이 필요")]
-        public void B_TrapTriggersDuringMove() { }
+        /// <summary>13.2: 숨겨진 덫은 예상에 드러나지 않고, 실제 계산에서 발동해 이동 중단·예산 0·후속 취소·발견이 경계에서 한 번에 반영된다.</summary>
+        [Test]
+        public void B_TrapTriggersDuringMove()
+        {
+            var setup = new BattleSetup(5, 2);
+            var a = setup.AddUnit("ally", Team.Player, Stats(), C(0, 0));
+            var e = setup.AddUnit("enemy", Team.Enemy, Stats(hp: 20), C(4, 1));
+            var trap = setup.AddTrap(C(2, 0));
+            var cardId = setup.AddCard("basic", a, CardZone.Hand);
+            var state = setup.Build();
+            var presenter = new ManualPresenter();
+            var manager = new ActionManager(state, new SeededRandom(1), null, presenter);
+
+            Assert.IsTrue(manager.Submit(MoveActionDefinition.Request(a, Team.Player, new[] { C(1, 0), C(2, 0), C(3, 0) })).Accepted);
+            var projected = manager.Project(Team.Player);
+            Assert.IsTrue(projected.State.Grid.TryGetPosition(a, out var expected) && expected == C(3, 0), "예상에서 덫은 발동하지 않는다");
+            Assert.IsTrue(manager.Submit(CardActionDefinition.Request(Basic(), cardId, a, Team.Player, e)).Accepted);
+            var followUp = manager.Scheduler.Queued[1];
+
+            manager.Update();
+            var changes = presenter.Bundles.Single().Changes;
+            Assert.IsTrue(changes.OfType<MapObjectDiscovered>().Any(), "사본 계산에서 발동·발견 확정");
+            Assert.IsFalse(state.Discovery.IsDiscovered(trap), "덫 연출 전에는 원본에 드러나지 않는다");
+            Assert.IsFalse(manager.Observe(Team.Player).State.MapObjects.TryGet(trap, out _), "UI 에도 드러나지 않는다");
+            Assert.AreEqual(ActionStatus.Queued, followUp.Status, "Queue 아이콘도 경계 전에는 그대로 (4.3)");
+
+            presenter.FinishAll();
+            manager.Update();
+
+            Assert.IsTrue(state.Grid.TryGetPosition(a, out var stop) && stop == C(2, 0), "덫 칸에서 멈춤, 진행한 칸은 유지");
+            Assert.AreEqual(new ResourceAmount(0, 0), state.Resources.Get(ResourceKey.ForUnit(ResourceKind.MoveCount, a)), "이동 횟수 소모");
+            Assert.AreEqual(0, ResourceSystem.Available(state, ResourceKey.ForUnit(ResourceKind.MoveBudget, a)), "덫이면 예산 0");
+            Assert.AreEqual(ActionStatus.Cancelled, followUp.Status, "같은 Actor 후속 취소");
+            Assert.IsTrue(state.Discovery.IsDiscovered(trap));
+            Assert.IsTrue(manager.Observe(Team.Player).State.MapObjects.TryGet(trap, out _), "다시 계산한 관측 장부에 덫이 나타난다");
+        }
 
         /// <summary>13.3: 예상은 치명타 미발동 기준. 실제 치명타로 대상이 먼저 쓰러지면 후속 공격은 Revalidate 실패, 다른 행동은 그대로.</summary>
         [Test]
@@ -123,8 +157,47 @@ namespace ProjectS.Core.Tests
             Assert.AreEqual(Fixed.FromInt(17), state.Units.Get(e).Hp, "카드는 원본 위치 (5,3) 로 Revalidate 통과");
         }
 
-        [Test, Ignore("이동 행동과 덫이 필요 (입력 승인 정책·예약 유지는 PipelineTests 에서 부분 확인)")]
-        public void E_InputDuringPlayback() { }
+        /// <summary>13.5: 이동 연출 중 카드 요청은 승인(공개 정보 기준 예상), 이동 요청은 거부. 경계에서 덫·취소가 한 번에, 카드 SP 예약은 유지.</summary>
+        [Test]
+        public void E_InputDuringPlayback()
+        {
+            var setup = new BattleSetup(6, 3);
+            var a = setup.AddUnit("ally", Team.Player, Stats(), C(0, 0));
+            var b = setup.AddUnit("ally", Team.Player, Stats(), C(0, 2));
+            var c = setup.AddUnit("ally", Team.Player, Stats(), C(5, 2));
+            var e = setup.AddUnit("enemy", Team.Enemy, Stats(hp: 20), C(1, 2));
+            setup.AddTrap(C(2, 0));
+            var aCard = setup.AddCard("basic", a, CardZone.Hand);
+            var bCard = setup.AddCard("basic", b, CardZone.Hand);
+            setup.SetResource(TestBattle.PlayerSp, 5);
+            var state = setup.Build();
+            var presenter = new ManualPresenter();
+            var manager = new ActionManager(state, new SeededRandom(1), null, presenter);
+            var card = new CardActionDefinition(new CardDefinition("basic", "기본 공격", 2, Fixed.FromPercent(100)));
+
+            Assert.IsTrue(manager.Submit(MoveActionDefinition.Request(a, Team.Player, new[] { C(1, 0), C(2, 0), C(3, 0) })).Accepted);
+            Assert.IsFalse(manager.Submit(CardActionDefinition.Request(card, aCard, a, Team.Player, e)).Accepted,
+                "확인용: 예상 위치 (3,0) 에서 E 는 범위 밖");
+            manager.Update();
+            Assert.IsTrue(manager.Scheduler.IsPlayerMovePlaying, "A 이동 연출 중 (사본 계산상 A 는 덫에서 멈춤)");
+
+            Assert.IsTrue(manager.Project(Team.Player).State.Grid.TryGetPosition(a, out var expected) && expected == C(3, 0),
+                "재생 중인 이동도 공개 정보 기준으로 다시 예상 — 목적지 도착 (5.1)");
+            Assert.IsTrue(manager.Submit(CardActionDefinition.Request(card, bCard, b, Team.Player, e)).Accepted, "B 카드 승인 (4.5)");
+            Assert.AreEqual(2, state.Resources.Get(TestBattle.PlayerSp).Reserved, "SP 는 원본에 즉시 예약");
+
+            int rejectedBefore = manager.RejectedMovesWhilePlaying;
+            var cMove = manager.Submit(MoveActionDefinition.Request(c, Team.Player, new[] { C(4, 2) }));
+            Assert.IsFalse(cMove.Accepted, "C 이동 거부 (플레이어 유닛 이동 연출 중)");
+            Assert.IsNotNull(cMove.Reason);
+            Assert.AreEqual(rejectedBefore + 1, manager.RejectedMovesWhilePlaying, "거부 로그");
+
+            presenter.FinishAll();
+            manager.Update();
+
+            Assert.IsTrue(state.Grid.TryGetPosition(a, out var stop) && stop == C(2, 0), "A 의 위치·덫이 경계에서 반영");
+            Assert.AreEqual(2, state.Resources.Get(TestBattle.PlayerSp).Reserved, "A 반영 뒤에도 B 카드의 SP 예약은 그대로 (변화량 기록)");
+        }
 
         [Test, Ignore("적 이동 재생 묶음(7.3)이 필요")]
         public void F_EnemyMoveBatch() { }

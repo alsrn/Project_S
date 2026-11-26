@@ -19,7 +19,7 @@ namespace ProjectS.Presentation.Debugging
     /// 추가 방법: 메뉴 Project S > Core > 디버그 패널을 현재 씬에 추가.
     /// 설계서 13장 사례 A~G 버튼은 해당 기능이 생길 때마다 여기에 추가한다.
     ///
-    /// 전장: 아군 2(A1, A2) · 적 1(E) · 벽 1. 유닛을 고르고 초록 칸을 누르면 경로가 제안되고, '이동 확정'으로 요청한다.
+    /// 전장: 아군 2(A1, A2) · 적 1(E) · 벽 1 · 숨겨진 덫 1 (4,2 — 화면 표기 (5,3)). 유닛을 고르고 초록 칸을 누르면 경로가 제안되고, '이동 확정'으로 요청한다.
     /// 카드를 누르면 대상 단계를 하나씩 고른다: 하늘색은 그 단계의 거리 조건(공격 범위 등, 예상 위치 기준), 빨강은 고를 수 있는 칸.
     /// 대상이 없는 카드는 누르는 즉시 요청한다. 카드 버튼에는 최종 피해량이 뜬다 (표시 창구, 4.4). 정의 에셋을 비워 두면 임시값을 쓴다.
     /// 공용 카드(주인 없음)는 어느 유닛을 골라도 패에 보이고, 시전자 없이 쓴다.
@@ -50,6 +50,9 @@ namespace ProjectS.Presentation.Debugging
 
         [Tooltip("디버그 전용. 켜면 승인된 행동이 Queue 에 쌓이기만 하고 '다음 행동 실행' 버튼으로 하나씩 실행된다")]
         [SerializeField] private bool holdQueue = true;
+
+        [Tooltip("켜면 덫을 '이전 시도에서 발견한' 상태로 시작한다 (설계서 6.2). 처음부터 보이고, 예상 장부에서도 발동한다")]
+        [SerializeField] private bool trapDiscoveredAtStart;
 
         [Header("정의 에셋 (비우면 임시값)")]
         [SerializeField] private UnitDefinitionAsset allyDefinition;
@@ -107,6 +110,8 @@ namespace ProjectS.Presentation.Debugging
             };
             enemy = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(5, 2));
             setup.AddMapObject("wall", Fixed.FromInt(5), new GridCoord(3, 1));
+            var trap = setup.AddTrap(new GridCoord(4, 2));
+            if (trapDiscoveredAtStart) setup.MarkDiscovered(trap);
 
             var rules = BattleRules.Default;
             cards.Clear();
@@ -151,6 +156,11 @@ namespace ProjectS.Presentation.Debugging
                 Add($"반영: {n.Action} {n.Action.Status} — {string.Join(" / ", n.AppliedChanges)}" +
                     (n.Cancelled.Count > 0 ? $" (취소 {string.Join(",", n.Cancelled)})" : ""));
             manager.RequestRejected += n => Add($"거부: {n.Request.Definition.Name} — {n.Reason}");
+            manager.ActionFinished += n =>
+            {
+                if (n.AppliedChanges.OfType<MapObjectDiscovered>().Any())
+                    Add($"발견 기록 (저장할 것): {string.Join(", ", manager.DiscoveredMapObjects)}");
+            };
             Add($"전투 초기화 (아군 이동 {allyStats.MoveBudget}칸·범위 {allyStats.AttackAreaSize}×{allyStats.AttackAreaSize}, " +
                 $"카드 {string.Join(", ", cards.Values.Select(c => c.Card.Name))})");
         }
@@ -333,7 +343,9 @@ namespace ProjectS.Presentation.Debugging
                                 (u.Team == Team.Player ? $"  {MoveText(snapshot, u.Id)}" : ""));
             }
 
-            foreach (var o in snapshot.MapObjects)
+            foreach (var o in snapshot.MapObjects.Where(o => o.IsTrap))
+                GUILayout.Label($"  덫 {o.Id} {o.Position}  {(o.IsTriggered ? "발동함 (다시 작동하지 않음)" : "발견됨, 아직 발동 안 함")}");
+            foreach (var o in snapshot.MapObjects.Where(o => !o.IsTrap))
                 GUILayout.Label($"  {o.Kind} {o.Id}  HP {o.Hp}/{o.MaxHp}" +
                                 (o.HasPendingChange ? $"  → 예상 HP {o.ProjectedHp}" : "") +
                                 (o.IsDestroyed ? "  (파괴됨)" : o.ProjectedDestroyed ? "  (예상: 파괴)" : ""));
@@ -383,7 +395,7 @@ namespace ProjectS.Presentation.Debugging
 
             var occupants = new Dictionary<GridCoord, string>();
             foreach (var o in snapshot.MapObjects)
-                if (o.Position.HasValue) occupants[o.Position.Value] = o.ProjectedDestroyed ? $"벽{o.Hp}→×" : $"벽{o.ProjectedHp}";
+                if (o.Position.HasValue) occupants[o.Position.Value] = MapObjectText(o);
             foreach (var u in snapshot.Units)
             {
                 string label = Label(u.Id);
@@ -535,6 +547,11 @@ namespace ProjectS.Presentation.Debugging
                 : "";
             return $"{owner}{definition.Card}{(armed ? " ◀" : "")}\nSP {display.CardSpCost(Team.Player, definition, caster)}{damage}";
         }
+
+        /// <summary>칸 표기. 덫은 유닛이 그 위에 서 있으면 유닛 표기가 덮는다.</summary>
+        private static string MapObjectText(MapObjectDisplay o) =>
+            o.IsTrap ? (o.IsTriggered ? "덫×" : "덫!")
+            : o.ProjectedDestroyed ? $"벽{o.Hp}→×" : $"벽{o.ProjectedHp}";
 
         private string Label(UnitId id) => !id.IsValid ? "공용" : labels.TryGetValue(id, out var l) ? l : id.ToString();
 

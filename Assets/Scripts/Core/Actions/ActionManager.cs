@@ -98,6 +98,12 @@ namespace ProjectS.Core.Actions
         public bool IsShutdown { get; private set; }
 
         /// <summary>
+        /// 지금까지 발견한 숨김 요소 전부 (6.2 발견 기록 두 층). 전투 시작 때 BattleSetup.MarkDiscovered 로 받은 이전 시도의 발견 +
+        /// 이번 전투에서 원본에 반영된 발견. 전투가 끝나면 저장 계층이 이것을 저장한다.
+        /// </summary>
+        public IEnumerable<MapObjectId> DiscoveredMapObjects => original.Discovery.All.ToList();
+
+        /// <summary>
         /// 디버그 전용 Queue 정지. 켜 두면 Queue 의 다음 행동은 ReleaseNext() 한 번에 하나씩만 실행 차례에 들어간다.
         /// 규칙이 아니라 진행 속도 조절일 뿐이다 — 승인·최초 Validate·예약·Revalidate·반영 순서와 결과는 그대로다.
         /// 이미 재생 중인 행동은 정지와 상관없이 경계에서 반영된다. 끄면 쌓인 Queue 가 평소처럼 이어서 실행된다.

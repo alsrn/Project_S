@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ProjectS.Core.State
 {
@@ -33,15 +34,20 @@ namespace ProjectS.Core.State
             return id;
         }
 
+        /// <summary>맵 오브젝트를 놓는다. 숨김 요소(덫)는 칸을 점유하지 않고 깔린다 (6.2).</summary>
         public MapObjectId AddMapObject(string kind, Fixed maxHp, GridCoord position, bool isHidden = false)
         {
             var s = Current;
             var id = s.MapObjects.IssueId();
             s.MapObjects.Add(new MapObjectRecord(id, kind, maxHp, isHidden));
             RequireFree(s, position);
-            s.Grid.PlaceMapObject(id, position);
+            if (isHidden) s.Grid.PlaceFloorObject(id, position);
+            else s.Grid.PlaceMapObject(id, position);
             return id;
         }
+
+        /// <summary>숨겨진 덫 (6.2). 플레이어 유닛이 들어서면 발동한다.</summary>
+        public MapObjectId AddTrap(GridCoord position) => AddMapObject("trap", Fixed.Zero, position, isHidden: true);
 
         public void SetTile(GridCoord position, TileRecord tile) => Current.Grid.SetTile(position, tile);
 
@@ -98,6 +104,7 @@ namespace ProjectS.Core.State
         {
             if (!s.Grid.IsInside(c)) throw new ArgumentOutOfRangeException(nameof(c), $"맵 밖의 좌표 {c}");
             if (!s.Grid.GetOccupant(c).IsEmpty) throw new InvalidOperationException($"이미 점유된 타일 {c}");
+            if (s.Grid.MapObjectsAt(c).Any()) throw new InvalidOperationException($"이미 오브젝트가 있는 타일 {c}");
         }
     }
 }
