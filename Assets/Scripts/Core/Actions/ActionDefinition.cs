@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
+using ProjectS.Core.Visibility;
 
 namespace ProjectS.Core.Actions
 {
@@ -38,6 +39,41 @@ namespace ProjectS.Core.Actions
         public static Judgement Fail(string reason) => new Judgement(false, reason);
 
         public override string ToString() => IsOk ? "OK" : Reason;
+    }
+
+    /// <summary>
+    /// 판단 함수가 받는 장부와 그 장부의 종류 (설계서 4.6, 5.2). 판단 함수는 행동마다 하나이고, 장부 종류에 따라 갈리는 규칙은
+    /// 이 맥락을 읽어 그 규칙의 판단 함수 한 곳에서 처리한다 (D5). 만드는 곳은 ActionValidator 와 QueueProjection 이다.
+    /// </summary>
+    public sealed class JudgeContext
+    {
+        private static readonly IReadOnlyDictionary<UnitId, GridCoord> NoExpectedDefeats = new Dictionary<UnitId, GridCoord>();
+
+        private readonly IReadOnlyDictionary<UnitId, GridCoord> expectedDefeats;
+
+        public BattleState State { get; }
+
+        /// <summary>예상 장부(최초 Validate·후보 표시) 기준인지. Revalidate(원본)와 예상 계산 안의 재판단은 false.</summary>
+        public bool IsProjected { get; }
+
+        private JudgeContext(BattleState state, bool isProjected, IReadOnlyDictionary<UnitId, GridCoord> expectedDefeats)
+        {
+            State = state;
+            IsProjected = isProjected;
+            this.expectedDefeats = expectedDefeats ?? NoExpectedDefeats;
+        }
+
+        internal static JudgeContext ForLedger(BattleState state) => new JudgeContext(state, false, null);
+
+        internal static JudgeContext ForProjected(ProjectedState projected) =>
+            new JudgeContext(projected.State, true, projected.ExpectedDefeats);
+
+        /// <summary>
+        /// 예상 장부에서만 쓰러진 유닛인지 — 관측 장부(원본)에서는 살아 있다. 쓰러지기 직전 위치를 돌려준다.
+        /// 카드 공격 대상 예외(CLAUDE.md 「v3 반영 전 변경」)가 쓴다. 원본 기준 판단에서는 언제나 false.
+        /// </summary>
+        public bool TryGetExpectedDefeat(UnitId unit, out GridCoord lastPosition) =>
+            expectedDefeats.TryGetValue(unit, out lastPosition);
     }
 
     /// <summary>
@@ -117,7 +153,7 @@ namespace ProjectS.Core.Actions
         /// 장부를 바꾸지 않는다. 비용 잔량은 보지 않는다 (예약 절차가 따로 본다).
         /// 직접 부르지 말고 ActionValidator 를 거친다 — 관측·예상 장부 경계는 그쪽 타입이 지킨다.
         /// </summary>
-        public abstract Judgement Judge(BattleState state, ActionArgs args);
+        public abstract Judgement Judge(JudgeContext context, ActionArgs args);
 
         /// <summary>Commit 때 예약할 비용. 최초 Validate 와 같은 장부(예상 장부)로 계산해 Instance 에 고정한다.</summary>
         public virtual IReadOnlyList<CostEntry> GetCosts(BattleState state, ActionArgs args) => Array.Empty<CostEntry>();

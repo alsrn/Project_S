@@ -68,6 +68,9 @@ namespace ProjectS.Core.State
 
         public bool TryGet(MapObjectId id, out MapObjectRecord mapObject) => objects.TryGetValue(id, out mapObject);
 
+        public MapObjectRecord Get(MapObjectId id) =>
+            objects.TryGetValue(id, out var mapObject) ? mapObject : throw new KeyNotFoundException($"오브젝트 {id} 가 장부에 없습니다");
+
         internal MapObjectId IssueId() => new MapObjectId(++lastIssuedId);
 
         internal void Add(MapObjectRecord mapObject) => objects.Add(mapObject.Id, mapObject);

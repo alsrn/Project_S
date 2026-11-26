@@ -109,7 +109,7 @@ namespace ProjectS.Core.Tests
         public override string Name => category == ActionCategory.Move ? "시험 이동" : "시험 행동";
         public override ActionCategory Category => category;
 
-        public override Judgement Judge(BattleState state, ActionArgs args) =>
+        public override Judgement Judge(JudgeContext context, ActionArgs args) =>
             Allow ? Judgement.Ok : Judgement.Fail("시험: 실행 불가");
 
         public override void Execute(RuleContext ctx, ActionArgs args)

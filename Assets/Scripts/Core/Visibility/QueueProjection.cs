@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ProjectS.Core.Actions;
 using ProjectS.Core.Passives;
 using ProjectS.Core.Rules;
+using ProjectS.Core.State;
 
 namespace ProjectS.Core.Visibility
 {
@@ -23,11 +24,14 @@ namespace ProjectS.Core.Visibility
         {
             var current = observed.State;
             var random = new ProjectionRandom();
+            var expectedDefeats = new Dictionary<UnitId, GridCoord>();
 
             foreach (var action in unapplied)
             {
-                // TODO(설계서 10.2): 예상에서 이동이 실패하면 같은 Actor 의 후속 행동도 예상에서 빼는 처리 (이동 기능 단계).
-                if (!ActionValidator.Judge(current, action.Definition, action.Args).IsOk) continue;
+                // TODO(설계서 10.2, 부록 A-7): 예상에서 이동이 실패하면 같은 Actor 의 후속 행동도 예상에서 빼는 처리.
+                // 예상 적용 여부는 원본과 같은 엄격한 판단으로 본다 — 예상에서 이미 쓰러진 대상을 노리는 행동은
+                // 실제로도 Revalidate 에서 실패할 것이므로 그 효과와 비용 소모를 예상하지 않는다.
+                if (!ActionValidator.Judge(JudgeContext.ForLedger(current), action.Definition, action.Args).IsOk) continue;
 
                 var ctx = new RuleContext(current, RuleMode.Projection, random, passives, log);
                 try
@@ -40,10 +44,15 @@ namespace ProjectS.Core.Visibility
                     continue;
                 }
 
+                foreach (var unit in ctx.State.Units.All)
+                    if (unit.IsDefeated && current.Units.TryGet(unit.Id, out var before) && !before.IsDefeated &&
+                        current.Grid.TryGetPosition(unit.Id, out var lastPosition))
+                        expectedDefeats[unit.Id] = lastPosition;
+
                 current = ctx.State;
             }
 
-            return new ProjectedState(observed.Viewer, current);
+            return new ProjectedState(observed.Viewer, current, expectedDefeats);
         }
     }
 }

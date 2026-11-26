@@ -7,8 +7,8 @@ namespace ProjectS.Core.Rules
     /// 격자 기록의 소유 로직.
     /// 판단 (설계서 8.2, D5): CanPass(지나갈 수 있나) / CanStop(멈출 수 있나) — 이동의 모든 판정은 이 두 함수만 쓴다.
     ///   그 위에 Reachable(닿을 수 있는 칸)과 CheckPath(확정 경로 검사)가 있다. 공격 판정은 TargetEvaluator 가 따로 한다.
-    /// 문 1: RemoveUnit (사망 등으로 점유 해제), MoveUnit (이동의 한 칸).
-    /// 문 2: WriteUnitPosition — 이전 위치가 장부와 같을 때만 적는다.
+    /// 문 1: RemoveUnit (사망 등으로 점유 해제), MoveUnit (이동의 한 칸), RemoveMapObject (파괴로 점유 해제).
+    /// 문 2: WriteUnitPosition / WriteMapObjectPosition — 이전 위치가 장부와 같을 때만 적는다.
     /// </summary>
     public static class GridSystem
     {
@@ -136,6 +136,12 @@ namespace ProjectS.Core.Rules
             ctx.Emit(new UnitPositionChanged(unit, from, null));
         }
 
+        public static void RemoveMapObject(RuleContext ctx, MapObjectId mapObject)
+        {
+            if (!ctx.State.Grid.TryGetPosition(mapObject, out var from)) return;
+            ctx.Emit(new MapObjectPositionChanged(mapObject, from, null));
+        }
+
         /// <summary>
         /// 유닛을 인접 칸으로 한 칸 옮긴다. 경로·이동 가능 판정은 호출자(이동 행동)가 먼저 한다.
         /// 다른 유닛이 있는 칸(통과 규칙이 허용한 아군 칸)이면 '지나가는 중'으로 적는다 — 점유는 원래 유닛에게 남는다.
@@ -187,6 +193,34 @@ namespace ProjectS.Core.Rules
                 else grid.PlaceUnit(change.Unit, change.To.Value);
             }
 
+            mismatch = null;
+            return true;
+        }
+
+        /// <summary>지금은 점유 해제(To = null)만 쓴다. 오브젝트가 움직이는 기믹은 [미정] (8.2).</summary>
+        internal static bool WriteMapObjectPosition(BattleState state, MapObjectPositionChanged change, out string mismatch)
+        {
+            var grid = state.Grid;
+            bool onGrid = grid.TryGetPosition(change.MapObject, out var current);
+
+            if (change.From.HasValue != onGrid || (onGrid && current != change.From.Value))
+            {
+                mismatch = $"이전 위치 불일치 (장부 {(onGrid ? current.ToString() : "격자 밖")}, 기록 {change.From?.ToString() ?? "격자 밖"})";
+                return false;
+            }
+
+            if (change.To.HasValue)
+            {
+                var to = change.To.Value;
+                if (!grid.IsInside(to) || !grid.GetOccupant(to).IsEmpty)
+                {
+                    mismatch = $"{to} 에 놓을 수 없습니다";
+                    return false;
+                }
+            }
+
+            grid.RemoveMapObject(change.MapObject);
+            if (change.To.HasValue) grid.PlaceMapObject(change.MapObject, change.To.Value);
             mismatch = null;
             return true;
         }

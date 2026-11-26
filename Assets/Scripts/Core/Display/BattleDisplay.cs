@@ -41,6 +41,34 @@ namespace ProjectS.Core.Display
             Hp != ProjectedHp || IsDefeated != ProjectedDefeated || !Nullable.Equals(Position, ProjectedPosition);
     }
 
+    /// <summary>화면에 보여줄 맵 오브젝트(벽) 값. 그 진영이 모르는 숨김 요소는 처음부터 들어 있지 않다 (6.2).</summary>
+    public readonly struct MapObjectDisplay
+    {
+        public readonly MapObjectId Id;
+        public readonly string Kind;
+        public readonly long MaxHp;
+        public readonly long Hp;
+        public readonly long ProjectedHp;
+        public readonly bool IsDestroyed;
+        public readonly bool ProjectedDestroyed;
+        public readonly GridCoord? Position;
+
+        internal MapObjectDisplay(MapObjectId id, string kind, long maxHp, long hp, long projectedHp, bool isDestroyed,
+            bool projectedDestroyed, GridCoord? position)
+        {
+            Id = id;
+            Kind = kind;
+            MaxHp = maxHp;
+            Hp = hp;
+            ProjectedHp = projectedHp;
+            IsDestroyed = isDestroyed;
+            ProjectedDestroyed = projectedDestroyed;
+            Position = position;
+        }
+
+        public bool HasPendingChange => Hp != ProjectedHp || IsDestroyed != ProjectedDestroyed;
+    }
+
     /// <summary>화면에 보여줄 자원 값. 예약분은 Commit 때 이미 원본에 잡혀 있으므로 Available 이 '예약 결과를 가정한' 값이다.</summary>
     public readonly struct ResourceDisplay
     {
@@ -66,12 +94,15 @@ namespace ProjectS.Core.Display
 
         public Team Viewer { get; }
         public IReadOnlyList<UnitDisplay> Units { get; }
+        public IReadOnlyList<MapObjectDisplay> MapObjects { get; }
         public IReadOnlyList<ResourceDisplay> Resources { get; }
 
-        internal DisplaySnapshot(Team viewer, List<UnitDisplay> units, List<ResourceDisplay> resources)
+        internal DisplaySnapshot(Team viewer, List<UnitDisplay> units, List<MapObjectDisplay> mapObjects,
+            List<ResourceDisplay> resources)
         {
             Viewer = viewer;
             Units = units.AsReadOnly();
+            MapObjects = mapObjects.AsReadOnly();
             Resources = resources.AsReadOnly();
             this.units = units.ToDictionary(u => u.Id);
             this.resources = resources.ToDictionary(r => r.Key);
@@ -118,11 +149,20 @@ namespace ProjectS.Core.Display
                     u.IsDefeated, p.IsDefeated, PositionOf(current, u.Id), PositionOf(projected, u.Id)));
             }
 
+            var mapObjects = new List<MapObjectDisplay>();
+            foreach (var o in current.MapObjects.All)
+            {
+                var p = projected.MapObjects.TryGet(o.Id, out var po) ? po : o;
+                mapObjects.Add(new MapObjectDisplay(o.Id, o.Kind, numbers.ToDisplay(o.MaxHp), numbers.ToDisplay(o.Hp),
+                    numbers.ToDisplay(p.Hp), o.IsDestroyed, p.IsDestroyed,
+                    current.Grid.TryGetPosition(o.Id, out var pos) ? pos : (GridCoord?)null));
+            }
+
             var resources = current.Resources.All
                 .Select(pair => new ResourceDisplay(pair.Key, pair.Value.Current, pair.Value.Reserved))
                 .ToList();
 
-            return new DisplaySnapshot(viewer, units, resources);
+            return new DisplaySnapshot(viewer, units, mapObjects, resources);
         }
 
         /// <summary>

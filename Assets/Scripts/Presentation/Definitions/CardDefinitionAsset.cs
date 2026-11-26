@@ -6,7 +6,7 @@ namespace ProjectS.Presentation.Definitions
 {
     /// <summary>
     /// 카드 정의 에셋. 전투 초기화 때 Core 의 CardDefinition(순수 데이터)으로 바꿔 넘긴다.
-    /// 지금은 '적 유닛 하나에게 피해' 카드만 만들 수 있다. 값은 모두 임시값이다.
+    /// 지금은 '적 유닛 또는 벽 하나에게 피해' 카드만 만들 수 있다. 값은 모두 임시값이다.
     /// 만들기: Project 창 우클릭 > Create > Project S > 카드 정의.
     /// </summary>
     [CreateAssetMenu(menuName = "Project S/카드 정의", fileName = "CardDefinition")]

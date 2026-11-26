@@ -54,8 +54,9 @@ namespace ProjectS.Core.Actions
             return GridSystem.FindPath(projected.State, unit, destination, budget, rules);
         }
 
-        public override Judgement Judge(BattleState state, ActionArgs args)
+        public override Judgement Judge(JudgeContext context, ActionArgs args)
         {
+            var state = context.State;
             if (!args.Actor.IsValid) return Judgement.Fail("이동할 유닛이 없습니다");
             if (args.Targets.Any(t => t.Kind != TargetKind.Tile)) return Judgement.Fail("이동 경로는 타일로만 지정합니다");
 

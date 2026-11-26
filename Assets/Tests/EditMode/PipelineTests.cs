@@ -329,7 +329,7 @@ namespace ProjectS.Core.Tests
 
             public override string Name => inner.Name;
             public override ActionCategory Category => inner.Category;
-            public override Judgement Judge(State.BattleState state, ActionArgs args) => inner.Judge(state, args);
+            public override Judgement Judge(JudgeContext context, ActionArgs args) => inner.Judge(context, args);
             public override System.Collections.Generic.IReadOnlyList<CostEntry> GetCosts(State.BattleState state, ActionArgs args) =>
                 new[] { new CostEntry(TestBattle.PlayerSp, cost) };
             public override void Execute(RuleContext ctx, ActionArgs args) => inner.Execute(ctx, args);

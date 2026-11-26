@@ -27,8 +27,10 @@ namespace ProjectS.Core.Actions
         public override string Name => "시험 타격";
         public override ActionCategory Category => ActionCategory.Card;
 
-        public override Judgement Judge(BattleState state, ActionArgs args)
+        /// <summary>예상 장부에서 쓰러진 대상의 예외(카드 공격 대상)는 적용하지 않는다 — 카드가 아닌 시험 행동이다.</summary>
+        public override Judgement Judge(JudgeContext context, ActionArgs args)
         {
+            var state = context.State;
             if (args.Targets.Count != 1 || args.Targets[0].Kind != TargetKind.Unit)
                 return Judgement.Fail("유닛 대상 하나가 필요합니다");
 

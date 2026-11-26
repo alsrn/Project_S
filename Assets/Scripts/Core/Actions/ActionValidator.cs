@@ -12,14 +12,15 @@ namespace ProjectS.Core.Actions
     public static class ActionValidator
     {
         public static Judgement Validate(ProjectedState projected, ActionRequest request) =>
-            Judge(projected.State, request.Definition, request.Args);
+            Judge(JudgeContext.ForProjected(projected), request.Definition, request.Args);
 
         internal static Judgement Revalidate(BattleState original, ActionInstance instance) =>
-            Judge(original, instance.Definition, instance.Args);
+            Judge(JudgeContext.ForLedger(original), instance.Definition, instance.Args);
 
         /// <summary>모든 행동에 공통인 행동 주체 확인 + 행동별 판단.</summary>
-        internal static Judgement Judge(BattleState state, ActionDefinition definition, ActionArgs args)
+        internal static Judgement Judge(JudgeContext context, ActionDefinition definition, ActionArgs args)
         {
+            var state = context.State;
             if (args.Actor.IsValid)
             {
                 if (!state.Units.TryGet(args.Actor, out var actor)) return Judgement.Fail("행동할 유닛이 없습니다");
@@ -29,7 +30,7 @@ namespace ProjectS.Core.Actions
             }
 
             // TODO(설계서 4.5, 7.2): 현재 턴 진영 확인과 턴 종료 이후 요청 잠금은 턴 기능 단계에서 추가한다.
-            return definition.Judge(state, args);
+            return definition.Judge(context, args);
         }
     }
 }

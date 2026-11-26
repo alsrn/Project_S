@@ -97,6 +97,21 @@ namespace ProjectS.Core.Actions
         public BattleRules Rules => rules;
         public bool IsShutdown { get; private set; }
 
+        /// <summary>
+        /// 디버그 전용 Queue 정지. 켜 두면 Queue 의 다음 행동은 ReleaseNext() 한 번에 하나씩만 실행 차례에 들어간다.
+        /// 규칙이 아니라 진행 속도 조절일 뿐이다 — 승인·최초 Validate·예약·Revalidate·반영 순서와 결과는 그대로다.
+        /// 이미 재생 중인 행동은 정지와 상관없이 경계에서 반영된다. 끄면 쌓인 Queue 가 평소처럼 이어서 실행된다.
+        /// </summary>
+        public bool HoldQueue { get; set; }
+
+        private int releasedSteps;
+
+        /// <summary>Queue 정지 중에 다음 행동 하나를 실행 차례로 보낸다. Revalidate 실패도 그 행동의 차례로 친다.</summary>
+        public void ReleaseNext()
+        {
+            if (HoldQueue && scheduler.Queued.Count > releasedSteps) releasedSteps++;
+        }
+
         /// <summary>플레이테스트용: 이동 연출 중이라 거부한 플레이어 이동 요청 수 (4.5 재검토 근거).</summary>
         public int RejectedMovesWhilePlaying { get; private set; }
 
@@ -178,8 +193,15 @@ namespace ProjectS.Core.Actions
                     continue;
                 }
 
+                if (HoldQueue && releasedSteps <= 0) return;
                 var next = scheduler.TakeNext();
-                if (next == null) return;
+                if (next == null)
+                {
+                    releasedSteps = 0;
+                    return;
+                }
+
+                if (releasedSteps > 0) releasedSteps--;
 
                 var judgement = ActionValidator.Revalidate(original, next);
                 if (!judgement.IsOk)

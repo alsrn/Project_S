@@ -19,7 +19,9 @@ namespace ProjectS.Presentation.Debugging
     /// 설계서 13장 사례 A~G 버튼은 해당 기능이 생길 때마다 여기에 추가한다.
     ///
     /// 전장: 아군 2(A1, A2) · 적 1(E) · 벽 1. 유닛을 고르고 초록 칸을 누르면 경로가 제안되고, '이동 확정'으로 요청한다.
+    /// 카드를 누르면 예상 위치 기준 공격 범위(하늘색)와 지정할 수 있는 대상(빨강)이 표시되고, 대상 칸을 누르면 요청한다.
     /// 카드 버튼에는 최종 피해량이 뜬다 (표시 창구, 4.4). 정의 에셋을 비워 두면 임시값을 쓴다.
+    /// Queue 정지(디버그 전용)를 켜 두면 승인된 행동은 Queue 에 쌓이기만 하고, '다음 행동 실행'을 눌러야 하나씩 실행된다.
     /// </summary>
     public sealed class CoreDebugPanel : MonoBehaviour
     {
@@ -28,6 +30,9 @@ namespace ProjectS.Presentation.Debugging
 
         [Tooltip("행동 하나의 최대 재생 시간(초). 연출이 이 시간 안에 경계에 닿지 않으면 경계를 강제로 열고 에러를 남긴다")]
         [SerializeField, Min(0.1f)] private float maxPlaybackSeconds = 10f;
+
+        [Tooltip("디버그 전용. 켜면 승인된 행동이 Queue 에 쌓이기만 하고 '다음 행동 실행' 버튼으로 하나씩 실행된다")]
+        [SerializeField] private bool holdQueue = true;
 
         [Header("정의 에셋 (비우면 임시값)")]
         [SerializeField] private UnitDefinitionAsset allyDefinition;
@@ -49,6 +54,7 @@ namespace ProjectS.Presentation.Debugging
         private UnitId[] allies;
         private UnitId enemy;
         private UnitId selected;
+        private CardId armedCard;
         private List<GridCoord> plannedPath;
         private Vector2 scroll;
 
@@ -59,6 +65,7 @@ namespace ProjectS.Presentation.Debugging
             presenter.Advance(Time.deltaTime);
             watchdog.MaxSeconds = maxPlaybackSeconds;
             watchdog.Advance(Time.deltaTime);
+            manager.HoldQueue = holdQueue;
             manager.Update();
         }
 
@@ -90,12 +97,16 @@ namespace ProjectS.Presentation.Debugging
             var rules = BattleRules.Default;
             presenter = new StagedPresenter(() => timing, Add);
             watchdog = new BoundaryWatchdog(presenter, log) { MaxSeconds = maxPlaybackSeconds };
-            manager = new ActionManager(setup.Build(null, rules.Numbers), new SeededRandom(1), null, watchdog, log, rules);
+            manager = new ActionManager(setup.Build(null, rules.Numbers), new SeededRandom(1), null, watchdog, log, rules)
+            {
+                HoldQueue = holdQueue,
+            };
             display = new BattleDisplay(manager);
             move = new MoveActionDefinition(rules);
             card = new CardActionDefinition(cardDefinition, rules, manager.Passives);
             selected = allies[0];
             plannedPath = null;
+            armedCard = CardId.None;
 
             manager.ActionFinished += n =>
                 Add($"반영: {n.Action} {n.Action.Status} — {string.Join(" / ", n.AppliedChanges)}" +
@@ -128,10 +139,12 @@ namespace ProjectS.Presentation.Debugging
             plannedPath = null;
         }
 
-        private void SubmitCard(CardId cardId)
+        private void SubmitCard(CardId cardId, TargetRef target, string targetLabel)
         {
-            var result = manager.Submit(CardActionDefinition.Request(card, cardId, selected, Team.Player, enemy));
-            if (result.Accepted) Add($"카드 승인: {result.Id} {labels[selected]} → E ({card.Card})");
+            var result = manager.Submit(CardActionDefinition.Request(card, cardId, selected, Team.Player, target));
+            if (!result.Accepted) return;
+            Add($"카드 승인: {result.Id} {labels[selected]} → {targetLabel} ({card.Card})");
+            armedCard = CardId.None;
         }
 
         private void Add(string message)
@@ -161,6 +174,7 @@ namespace ProjectS.Presentation.Debugging
                 {
                     selected = ally;
                     plannedPath = null;
+                    armedCard = CardId.None;
                 }
             GUILayout.EndHorizontal();
 
@@ -187,9 +201,14 @@ namespace ProjectS.Presentation.Debugging
                                 (u.Team == Team.Player ? $"  {MoveText(snapshot, u.Id)}" : ""));
             }
 
+            foreach (var o in snapshot.MapObjects)
+                GUILayout.Label($"  {o.Kind} {o.Id}  HP {o.Hp}/{o.MaxHp}" +
+                                (o.HasPendingChange ? $"  → 예상 HP {o.ProjectedHp}" : "") +
+                                (o.IsDestroyed ? "  (파괴됨)" : o.ProjectedDestroyed ? "  (예상: 파괴)" : ""));
+
             var sp = snapshot.GetResource(ResourceKey.ForTeam(ResourceKind.Sp, Team.Player));
             GUILayout.Label($"SP 현재 {sp.Current}, 예약 {sp.Reserved}, 사용 가능 {sp.Available}");
-            GUILayout.Label($"Queue: {string.Join(", ", manager.Scheduler.Queued.Select(a => a.ToString()))}");
+            DrawQueueControls();
             foreach (var view in presenter.Views)
                 GUILayout.Label($"재생: {view.Action}  [{view.Stage}]" + (view.BoundaryReached ? "  (경계 지남)" : ""));
 
@@ -200,18 +219,37 @@ namespace ProjectS.Presentation.Debugging
             GUILayout.EndArea();
         }
 
+        private void DrawQueueControls()
+        {
+            GUILayout.BeginHorizontal();
+            holdQueue = GUILayout.Toggle(holdQueue, "Queue 정지 (디버그)", GUILayout.Width(140));
+            manager.HoldQueue = holdQueue;
+            GUI.enabled = holdQueue && manager.Scheduler.Queued.Count > 0;
+            if (GUILayout.Button($"다음 행동 실행 ({manager.Scheduler.Queued.Count}개 대기)", GUILayout.Width(200)))
+                manager.ReleaseNext();
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+            GUILayout.Label($"Queue: {string.Join(", ", manager.Scheduler.Queued.Select(a => a.ToString()))}");
+        }
+
         private void DrawGrid(DisplaySnapshot snapshot, ProjectedState projected)
         {
-            var reachable = move.Reachable(projected, selected);
+            bool aiming = armedCard.IsValid;
+            var reachable = aiming ? new Dictionary<GridCoord, int>() : move.Reachable(projected, selected);
+            var area = aiming ? new HashSet<GridCoord>(card.AttackArea(projected, Team.Player, selected)) : new HashSet<GridCoord>();
+            var targets = aiming ? TargetsByTile(snapshot) : new Dictionary<GridCoord, (TargetRef target, string label)>();
+
             var occupants = new Dictionary<GridCoord, string>();
+            foreach (var o in snapshot.MapObjects)
+                if (o.Position.HasValue) occupants[o.Position.Value] = o.ProjectedDestroyed ? $"벽{o.Hp}→×" : $"벽{o.ProjectedHp}";
             foreach (var u in snapshot.Units)
             {
-                if (u.Position.HasValue && !u.IsDefeated) occupants[u.Position.Value] = labels.TryGetValue(u.Id, out var l) ? l : "?";
+                string label = labels.TryGetValue(u.Id, out var l) ? l : "?";
+                if (u.Position.HasValue && !u.IsDefeated) occupants[u.Position.Value] = u.ProjectedDefeated ? $"{label}†" : label;
                 if (u.ProjectedPosition.HasValue && u.ProjectedPosition != u.Position && !occupants.ContainsKey(u.ProjectedPosition.Value))
-                    occupants[u.ProjectedPosition.Value] = $"({labels[u.Id]})";
+                    occupants[u.ProjectedPosition.Value] = $"({label})";
             }
 
-            var state = projected.State;
             var defaultColor = GUI.backgroundColor;
             for (int y = MapHeight - 1; y >= 0; y--)
             {
@@ -219,21 +257,51 @@ namespace ProjectS.Presentation.Debugging
                 for (int x = 0; x < MapWidth; x++)
                 {
                     var c = new GridCoord(x, y);
-                    var occupant = state.Grid.GetOccupant(c);
                     string text = occupants.TryGetValue(c, out var o) ? o
-                        : occupant.Kind == OccupantKind.MapObject ? "벽"
                         : reachable.TryGetValue(c, out var d) ? d.ToString() : "·";
 
                     bool onPath = plannedPath != null && plannedPath.Contains(c);
-                    GUI.backgroundColor = onPath ? Color.yellow : reachable.ContainsKey(c) ? Color.green : defaultColor;
-                    if (GUILayout.Button(text, GUILayout.Width(44), GUILayout.Height(30)) && reachable.ContainsKey(c))
-                        plannedPath = move.SuggestPath(projected, selected, c);
+                    bool targetable = targets.TryGetValue(c, out var t) && CanTarget(projected, t.target);
+                    GUI.backgroundColor = onPath ? Color.yellow
+                        : targetable ? Color.red
+                        : area.Contains(c) ? Color.cyan
+                        : reachable.ContainsKey(c) ? Color.green
+                        : defaultColor;
+
+                    if (!GUILayout.Button(text, GUILayout.Width(52), GUILayout.Height(30))) continue;
+                    if (aiming && targets.ContainsKey(c)) SubmitCard(armedCard, t.target, t.label);
+                    else if (reachable.ContainsKey(c)) plannedPath = move.SuggestPath(projected, selected, c);
                 }
 
                 GUI.backgroundColor = defaultColor;
                 GUILayout.EndHorizontal();
             }
+
+            if (aiming)
+                GUILayout.Label("하늘색: 예상 위치 기준 공격 범위 / 빨강: 지정할 수 있는 대상 (†: 예상으로 쓰러짐, 그래도 지정 가능)");
         }
+
+        /// <summary>
+        /// 칸마다 고를 수 있는 대상. 적 유닛은 예상 위치에, 예상으로 쓰러질 적은 지금 위치에 둔다.
+        /// 범위 밖 대상도 넣어 둔다 — 누르면 최초 Validate 가 거부 사유를 보여준다.
+        /// </summary>
+        private Dictionary<GridCoord, (TargetRef target, string label)> TargetsByTile(DisplaySnapshot snapshot)
+        {
+            var targets = new Dictionary<GridCoord, (TargetRef, string)>();
+            foreach (var o in snapshot.MapObjects)
+                if (o.Position.HasValue && !o.IsDestroyed) targets[o.Position.Value] = (TargetRef.ForMapObject(o.Id), $"{o.Kind}");
+            foreach (var u in snapshot.Units)
+            {
+                if (u.Team == Team.Player || u.IsDefeated) continue;
+                var at = u.ProjectedPosition ?? u.Position;
+                if (at.HasValue) targets[at.Value] = (TargetRef.ForUnit(u.Id), labels.TryGetValue(u.Id, out var l) ? l : u.Name);
+            }
+
+            return targets;
+        }
+
+        private bool CanTarget(ProjectedState projected, TargetRef target) =>
+            ActionValidator.Validate(projected, CardActionDefinition.Request(card, armedCard, selected, Team.Player, target)).IsOk;
 
         private void DrawHand(ProjectedState projected)
         {
@@ -247,9 +315,17 @@ namespace ProjectS.Presentation.Debugging
 
             GUILayout.BeginHorizontal();
             GUILayout.Label($"{labels[selected]} 패 {hand.Count}장:", GUILayout.Width(90));
+            if (armedCard.IsValid && !hand.Contains(armedCard)) armedCard = CardId.None;
             foreach (var id in hand.Take(CardsPerAlly))
-                if (GUILayout.Button($"{card.Card}\n피해 {withTarget} (대상 전 {beforeTarget}) · SP {cost}", GUILayout.Height(40)))
-                    SubmitCard(id);
+            {
+                bool armed = armedCard == id;
+                string text = $"{card.Card}{(armed ? " (대상 고르는 중)" : "")}\n피해 E {withTarget} · 벽 {beforeTarget} · SP {cost}";
+                if (GUILayout.Toggle(armed, text, GUI.skin.button, GUILayout.Height(40)) != armed)
+                {
+                    armedCard = armed ? CardId.None : id;
+                    plannedPath = null;
+                }
+            }
             GUILayout.EndHorizontal();
         }
 

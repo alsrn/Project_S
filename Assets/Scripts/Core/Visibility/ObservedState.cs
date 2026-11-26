@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ProjectS.Core.State;
 
 namespace ProjectS.Core.Visibility
@@ -32,10 +33,17 @@ namespace ProjectS.Core.Visibility
         public Team Viewer { get; }
         public BattleState State { get; }
 
-        internal ProjectedState(Team viewer, BattleState state)
+        /// <summary>
+        /// 예상 적용 중에 쓰러진 유닛(관측 장부에서는 살아 있음)과 쓰러지기 직전 위치.
+        /// 예상 장부에서는 점유가 해제되어 위치가 없으므로, 카드 공격 대상 예외의 사거리 판정이 이 위치를 쓴다.
+        /// </summary>
+        public IReadOnlyDictionary<UnitId, GridCoord> ExpectedDefeats { get; }
+
+        internal ProjectedState(Team viewer, BattleState state, IReadOnlyDictionary<UnitId, GridCoord> expectedDefeats = null)
         {
             Viewer = viewer;
             State = state;
+            ExpectedDefeats = expectedDefeats ?? new Dictionary<UnitId, GridCoord>();
         }
     }
 }

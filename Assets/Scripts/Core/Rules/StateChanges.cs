@@ -75,6 +75,61 @@ namespace ProjectS.Core.Rules
             $"{Unit} 위치 {From?.ToString() ?? "격자 밖"} → {To?.ToString() ?? "격자 밖"}{(IsPassing ? " (통과)" : "")}";
     }
 
+    /// <summary>맵 오브젝트 HP 변화량. 피해는 음수.</summary>
+    public sealed class MapObjectHpChanged : StateChange
+    {
+        public MapObjectId MapObject { get; }
+        public Fixed Delta { get; }
+
+        public MapObjectHpChanged(MapObjectId mapObject, Fixed delta)
+        {
+            MapObject = mapObject;
+            Delta = delta;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => MapObjectState.WriteHp(state, this, out mismatch);
+        public override string ToString() => $"{MapObject} HP {(Delta >= Fixed.Zero ? "+" : "")}{Delta}";
+    }
+
+    /// <summary>맵 오브젝트 파괴 상태 이전 값 → 새 값.</summary>
+    public sealed class MapObjectDestroyedChanged : StateChange
+    {
+        public MapObjectId MapObject { get; }
+        public bool Before { get; }
+        public bool After { get; }
+
+        public MapObjectDestroyedChanged(MapObjectId mapObject, bool before, bool after)
+        {
+            MapObject = mapObject;
+            Before = before;
+            After = after;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) =>
+            MapObjectState.WriteDestroyed(state, this, out mismatch);
+        public override string ToString() => $"{MapObject} 파괴 {Before} → {After}";
+    }
+
+    /// <summary>맵 오브젝트 위치 이전 값 → 새 값. null 은 격자 밖 (파괴로 점유 해제).</summary>
+    public sealed class MapObjectPositionChanged : StateChange
+    {
+        public MapObjectId MapObject { get; }
+        public GridCoord? From { get; }
+        public GridCoord? To { get; }
+
+        public MapObjectPositionChanged(MapObjectId mapObject, GridCoord? from, GridCoord? to)
+        {
+            MapObject = mapObject;
+            From = from;
+            To = to;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) =>
+            GridSystem.WriteMapObjectPosition(state, this, out mismatch);
+        public override string ToString() =>
+            $"{MapObject} 위치 {From?.ToString() ?? "격자 밖"} → {To?.ToString() ?? "격자 밖"}";
+    }
+
     /// <summary>카드의 구역 이전 값 → 새 값 (예약 구역 → 버린 카드 등, 설계서 9.2).</summary>
     public sealed class CardMoved : StateChange
     {
