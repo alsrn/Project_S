@@ -220,6 +220,81 @@ namespace ProjectS.Core.Tests
             Assert.AreEqual(Fixed.FromInt(3), b.Unit(b.Enemy1).Hp, "실제 계산은 실행 맥락의 무작위를 쓴다 (5.4)");
         }
 
+        // ---------------- 이동 실패의 같은 Actor 취소 (10.2) ----------------
+
+        [Test]
+        public void ProjectedMoveFailure_DropsSameActorFollowUpsFromProjection_OtherActorsKept()
+        {
+            var setup = new BattleSetup(6, 2);
+            var a = setup.AddUnit("ally", Team.Player, Stats(attack: 3), C(1, 0));
+            var b = setup.AddUnit("ally", Team.Player, Stats(attack: 3), C(1, 1));
+            var e = setup.AddUnit("enemy", Team.Enemy, Stats(hp: 20), C(2, 1));
+            var blocker = setup.AddUnit("enemy", Team.Enemy, Stats());
+            var aCard = setup.AddCard("basic", a, CardZone.Hand);
+            var bCard = setup.AddCard("basic", b, CardZone.Hand);
+            var state = setup.Build();
+            var manager = new ActionManager(state, new SeededRandom(1));
+            manager.HoldQueue = true;
+            var card = Basic(sp: 0);
+
+            Assert.IsTrue(manager.Submit(MoveActionDefinition.Request(a, Team.Player, Path((2, 0), (3, 0)))).Accepted);
+            Assert.IsTrue(manager.Submit(CardActionDefinition.Request(card, aCard, a, Team.Player, e)).Accepted, "(3,0) 에서도 E 는 범위 안");
+            Assert.IsTrue(manager.Submit(CardActionDefinition.Request(card, bCard, b, Team.Player, e)).Accepted);
+            Assert.AreEqual(Fixed.FromInt(14), manager.Project(Team.Player).State.Units.Get(e).Hp);
+
+            state.Grid.PlaceUnit(blocker, C(2, 0)); // 원본에서 A 의 경로가 막혔다 (공개 정보)
+
+            var projected = manager.Project(Team.Player);
+            Assert.AreEqual(C(1, 0), projected.State.Grid.TryGetPosition(a, out var pos) ? pos : default, "예상에서도 이동 실패");
+            Assert.AreEqual(Fixed.FromInt(17), projected.State.Units.Get(e).Hp,
+                "A 의 카드는 실제로 취소될 것이므로 예상에서 뺀다 — B 의 카드만 반영 (10.2)");
+
+            manager.HoldQueue = false;
+            manager.Update();
+            Assert.AreEqual(Fixed.FromInt(17), state.Units.Get(e).Hp, "실제 결과도 같다");
+        }
+
+        [Test]
+        public void ProjectedMoveInterruption_DropsSameActorFollowUpsFromProjection()
+        {
+            var setup = new BattleSetup(6, 2);
+            var a = setup.AddUnit("ally", Team.Player, Stats(attack: 3), C(1, 0), new[] { "stop" });
+            var e = setup.AddUnit("enemy", Team.Enemy, Stats(hp: 20), C(2, 1));
+            var aCard = setup.AddCard("basic", a, CardZone.Hand);
+            var state = setup.Build();
+            var passives = new PassiveCatalog(new PassiveBehavior[] { new StopOnTilePassive("stop", C(2, 0)) });
+            var manager = new ActionManager(state, new SeededRandom(1), passives);
+            manager.HoldQueue = true;
+            var card = new CardActionDefinition(new CardDefinition("basic", "기본 공격", 0, Fixed.FromPercent(100)), null, passives);
+
+            Assert.IsTrue(manager.Submit(MoveActionDefinition.Request(a, Team.Player, Path((2, 0), (3, 0)))).Accepted);
+            Assert.IsTrue(manager.Submit(CardActionDefinition.Request(card, aCard, a, Team.Player, e)).Accepted,
+                "같은 Actor 의 새 요청은 받는다 — 취소는 실행 쪽 정책이다");
+
+            var projected = manager.Project(Team.Player);
+            Assert.AreEqual(C(2, 0), projected.State.Grid.TryGetPosition(a, out var pos) ? pos : default, "공개된 반응으로 (2,0) 에서 중단");
+            Assert.AreEqual(Fixed.FromInt(20), projected.State.Units.Get(e).Hp, "중단된 이동의 같은 Actor 후속은 예상에서 뺀다");
+        }
+
+        /// <summary>정해진 칸에 들어서면 이동을 중단시키는 공개 반응 (덫 대역, 숨김 아님).</summary>
+        private sealed class StopOnTilePassive : PassiveBehavior
+        {
+            private readonly GridCoord at;
+
+            public StopOnTilePassive(string id, GridCoord at)
+            {
+                Id = id;
+                this.at = at;
+            }
+
+            public override string Id { get; }
+
+            public override void OnTileEntered(RuleContext ctx, UnitId owner, UnitId mover, GridCoord coord)
+            {
+                if (mover == owner && coord == at) ctx.Interrupt("시험: 이 칸에서 멈춤");
+            }
+        }
+
         // ---------------- 디버그용 Queue 정지 ----------------
 
         [Test]

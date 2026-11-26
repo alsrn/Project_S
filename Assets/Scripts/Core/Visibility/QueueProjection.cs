@@ -16,6 +16,8 @@ namespace ProjectS.Core.Visibility
     ///   공개 정보 기준으로 처음부터 다시 예상한다 (5.1).
     /// - [잠정] 캐싱하지 않고 매번 처음부터 계산한다 (5.3).
     /// - 예상 계산의 실패는 원본의 실패가 아니다. 예상에서 판정을 통과하지 못한 행동은 건너뛴다.
+    /// - 이동 실패의 같은 Actor 취소 (10.2): 예상에서 이동이 판정을 통과하지 못하거나 중단되면(목적지 미도달),
+    ///   실제로도 그 Actor 의 남은 행동은 취소될 것이므로 예상에서도 뺀다. 다른 Actor 의 행동은 그대로 예상한다.
     /// </summary>
     internal static class QueueProjection
     {
@@ -25,13 +27,20 @@ namespace ProjectS.Core.Visibility
             var current = observed.State;
             var random = new ProjectionRandom();
             var expectedDefeats = new Dictionary<UnitId, GridCoord>();
+            var failedMovers = new HashSet<UnitId>();
 
             foreach (var action in unapplied)
             {
-                // TODO(설계서 10.2, 부록 A-7): 예상에서 이동이 실패하면 같은 Actor 의 후속 행동도 예상에서 빼는 처리.
+                bool isMove = action.Definition.Category == ActionCategory.Move && action.Args.Actor.IsValid;
+                if (action.Args.Actor.IsValid && failedMovers.Contains(action.Args.Actor)) continue;
+
                 // 예상 적용 여부는 원본과 같은 엄격한 판단으로 본다 — 예상에서 이미 쓰러진 대상을 노리는 행동은
                 // 실제로도 Revalidate 에서 실패할 것이므로 그 효과와 비용 소모를 예상하지 않는다.
-                if (!ActionValidator.Judge(JudgeContext.ForLedger(current), action.Definition, action.Args).IsOk) continue;
+                if (!ActionValidator.Judge(JudgeContext.ForLedger(current), action.Definition, action.Args).IsOk)
+                {
+                    if (isMove) failedMovers.Add(action.Args.Actor);
+                    continue;
+                }
 
                 var ctx = new RuleContext(current, RuleMode.Projection, random, passives, log);
                 try
@@ -41,8 +50,11 @@ namespace ProjectS.Core.Visibility
                 catch (Exception e)
                 {
                     log.Error($"[예상 계산 예외] {action}: {e}");
+                    if (isMove) failedMovers.Add(action.Args.Actor);
                     continue;
                 }
+
+                if (isMove && ctx.Bundle.Outcome == ActionOutcome.Interrupted) failedMovers.Add(action.Args.Actor);
 
                 foreach (var unit in ctx.State.Units.All)
                     if (unit.IsDefeated && current.Units.TryGet(unit.Id, out var before) && !before.IsDefeated &&
