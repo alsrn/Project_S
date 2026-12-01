@@ -50,6 +50,9 @@ namespace ProjectS.Presentation.Battle
         /// <summary>아군 이동을 따라갈 때 보이는 반경 (칸).</summary>
         public const float MoveTrackRadius = 11.5f;
 
+        /// <summary>적 턴에 카메라가 따라갈 적 (턴 시작 때 화면 가운데에 가장 가까운 적). 없으면 적 이동은 따라가지 않는다.</summary>
+        public UnitId TrackedUnit { get; set; } = UnitId.None;
+
         /// <summary>연출 속도 배율 (1 = 기본). 빨리 감기용.</summary>
         public float Speed { get; set; } = 1f;
 
@@ -104,8 +107,9 @@ namespace ProjectS.Presentation.Battle
 
             foreach (var change in bundle.Changes) AddStep(p, change, numbers);
 
-            // 아군 이동: 움직이는 말을 반경 10~13칸으로 따라간다 (CLAUDE.md 카메라 연출 기준)
-            if (rig != null && action.Definition.Category == ActionCategory.Move && action.Args.Team == Team.Player && caster != null)
+            // 아군 이동, 그리고 적 턴에 고른 적 하나의 이동: 움직이는 말을 반경 10~13칸으로 따라간다 (CLAUDE.md 카메라 연출 기준)
+            bool followed = action.Args.Team == Team.Player || (TrackedUnit.IsValid && action.Args.Actor == TrackedUnit);
+            if (rig != null && action.Definition.Category == ActionCategory.Move && followed && caster != null)
             {
                 p.Steps.Insert(0, new Step { Duration = 0f, Start = () => rig.Track(() => caster.Center, MoveTrackRadius) });
                 p.Steps.Add(new Step { Duration = 0f, Start = rig.StopTracking });

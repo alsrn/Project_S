@@ -279,17 +279,24 @@ namespace ProjectS.Presentation.Battle
 
         /// <summary>
         /// 턴 시작 카메라: 그 진영 유닛들의 가운데로 줌인 — 한 유닛만 멀면 가까운 쪽 무리의 가운데, 모두 흩어져 있으면 1번 유닛.
-        /// 줌은 캐릭터 하나가 화면 세로의 약 1/4.5 (CLAUDE.md 카메라 연출 기준). '멀다' = 8칸 넘게 [임시값].
+        /// 줌은 처음 기준(캐릭터 하나가 화면 세로의 약 1/4.5)보다 시야를 TurnZoomWiden 배 넓힌다 (2026-12-01 조정). '멀다' = 8칸 넘게 [임시값].
+        /// 적 턴이면 화면 가운데에 가장 가까운 적 하나를 정해, 그 적의 이동을 따라가게 한다.
         /// </summary>
         private void FocusTeam(Team team)
         {
             var order = team == Team.Player ? built.Party : built.Enemies;
             var views = order.Select(board.Unit).Where(v => v != null && v.Visible).ToList();
+            presenter.TrackedUnit = UnitId.None;
             if (views.Count == 0) return;
             var center = ClusterCenter(views.Select(v => v.Center).ToList(), 8f);
             float height = views.Average(v => v.ArtHeight);
-            rig.Frame(center, Mathf.Max(4f, height * 4.5f / 2f));
+            rig.Frame(center, Mathf.Max(4f, height * 4.5f / 2f) * TurnZoomWiden);
+            if (team == Team.Enemy)
+                presenter.TrackedUnit = views.OrderBy(v => Vector2.Distance(v.Center, center)).First().Id;
         }
+
+        /// <summary>턴 시작 줌의 시야 배율 (1.5~2배 요청 → 1.75) [임시 연출값].</summary>
+        private const float TurnZoomWiden = 1.75f;
 
         /// <summary>서로 far 안으로 이어지는 가장 큰 무리의 가운데. 같으면 앞 순서 유닛이 든 무리, 모두 혼자면 첫 유닛.</summary>
         private static Vector3 ClusterCenter(List<Vector3> points, float far)
