@@ -24,13 +24,17 @@ namespace ProjectS.Core.Rules
         }
 
         /// <summary>
-        /// 이 칸이 N×N 범위 안인지. 가운데에서 가로·세로로 각각 (N−1)/2 칸까지다.
-        /// [잠정] N 이 짝수이면 한 칸 작은 홀수 범위와 같다 — 바뀔 수 있으니 범위 모양은 이 함수에만 둔다.
+        /// 이 칸이 N×N 범위 안인지. 왼쪽·위로 (N−1)/2 칸, 오른쪽·아래로 N/2 칸까지다 (화면 아래 = 기획 y 가 큰 쪽).
+        /// 홀수면 가운데, 짝수면 오른쪽 아래가 한 칸씩 넓다 — 4×4 면 캐릭터가 넘버패드 번호로 10번 자리 (CLAUDE.md 「v3 반영 전 변경」).
+        /// 범위 모양은 이 함수에만 둔다.
         /// </summary>
         public static bool IsInAttackArea(GridCoord center, int areaSize, GridCoord target)
         {
-            int reach = (areaSize - 1) / 2;
-            return Math.Abs(target.X - center.X) <= reach && Math.Abs(target.Y - center.Y) <= reach;
+            int before = (areaSize - 1) / 2;
+            int after = areaSize / 2;
+            int dx = target.X - center.X;
+            int dy = target.Y - center.Y;
+            return dx >= -before && dx <= after && dy >= -before && dy <= after;
         }
 
         /// <summary>공격자의 현재 위치에서 공격 범위에 드는 맵 안의 칸 전부 (범위 표시용). 전장에 없으면 비어 있다.</summary>

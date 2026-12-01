@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d445da73276a754d8d88eec42ff0f78, type: 3}
+  m_Name: Stage1
+  m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.StageDefinitionAsset
+  stageId: stage-1
+  displayName: "\uC2A4\uD14C\uC774\uC9C0 1"
+  mission: "10\uD134 \uC548\uC5D0 \uBAA8\uB4E0 \uC801 \uC81C\uAC70"
+  width: 20
+  height: 20
+  enemies:
+  - unit: {fileID: 11400000, guid: 6fa6a8f36410753458400819cf089229, type: 2}
+    x: 1
+    y: 10
+  - unit: {fileID: 11400000, guid: 6fa6a8f36410753458400819cf089229, type: 2}
+    x: 2
+    y: 5
+  - unit: {fileID: 11400000, guid: 6fa6a8f36410753458400819cf089229, type: 2}
+    x: 2
+    y: 15
+  deployMinX: 1
+  deployMaxX: 20
+  deployMinY: 18
+  deployMaxY: 20
+  partySize: 3
+  turnLimit: 10
+  spMax: 10
+  handSize: 5

@@ -87,13 +87,34 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("카드 태그. 패시브가 특정 카드를 알아보는 데 쓴다 (frenzy = 광분 중첩 카드)")]
         [SerializeField] private List<string> tags = new List<string>();
 
+        [Header("덱·표시")]
+        [Tooltip("덱에 넣는 장 수. 0 이면 덱에서 뺀다")]
+        [SerializeField, Min(0)] private int copiesInDeck = 1;
+
+        [Tooltip("카드에 적는 설명")]
+        [SerializeField, TextArea(2, 4)] private string description = "";
+
+        [Tooltip("궁극기 컷씬 (배경 투명 PNG). 있으면 시전 때 띄운다")]
+        [SerializeField] private Sprite cutscene;
+
+        [Tooltip("카드 그림. 없어도 된다")]
+        [SerializeField] private Sprite art;
+
         public const int DefaultSpCost = 1;
         public const int DefaultCoefficientPercent = 100;
+
+        public string DefinitionId => string.IsNullOrEmpty(definitionId) ? name : definitionId;
+        public string DisplayName => displayName;
+        public int SpCost => spCost;
+        public int CopiesInDeck => copiesInDeck;
+        public string Description => description;
+        public Sprite Cutscene => cutscene;
+        public Sprite Art => art;
 
         /// <summary>정의가 맞지 않으면(단계 번호가 틀림 등) ArgumentException — 사유가 메시지에 담긴다.</summary>
         public CardDefinition ToDefinition()
         {
-            string id = string.IsNullOrEmpty(definitionId) ? name : definitionId;
+            string id = DefinitionId;
             if (effects.Count == 0 && targetSteps.Count == 0)
                 return new CardDefinition(id, displayName, spCost, Fixed.FromPercent(damageCoefficientPercent), tags);
 

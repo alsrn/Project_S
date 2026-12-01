@@ -2,7 +2,9 @@
     "name": "ProjectS.Presentation",
     "rootNamespace": "ProjectS.Presentation",
     "references": [
-        "ProjectS.Core"
+        "ProjectS.Core",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

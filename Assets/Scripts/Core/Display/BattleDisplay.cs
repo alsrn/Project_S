@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ProjectS.Core.Actions;
+using ProjectS.Core.Passives;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
 
@@ -90,6 +91,23 @@ namespace ProjectS.Core.Display
         }
 
         public int Available => Current - Reserved;
+    }
+
+    /// <summary>유닛 정보 창에 띄울 값. 최종 수치는 StatCalculator 를 거친 값이다 (현재 값 기준, 표기 규칙 적용).</summary>
+    public sealed class UnitDetail
+    {
+        public UnitId Id { get; internal set; }
+        public long Attack { get; internal set; }
+        public long Defense { get; internal set; }
+        public int AttackAreaSize { get; internal set; }
+
+        /// <summary>이번 턴에 남은 이동 칸 수와 이동 횟수 (예약을 뺀 값).</summary>
+        public int MoveLeft { get; internal set; }
+        public int MoveCountLeft { get; internal set; }
+
+        /// <summary>그 진영이 아는 패시브만 (발견하지 않은 적 패시브는 없다, 6.3).</summary>
+        public IReadOnlyList<string> PassiveIds { get; internal set; }
+        public IReadOnlyList<StatusRecord> Statuses { get; internal set; }
     }
 
     /// <summary>한 시점에 한 진영이 볼 수 있는 표시 값 전체. 한 프레임에 한 번 받아서 여러 곳에 그린다.</summary>
@@ -189,6 +207,28 @@ namespace ProjectS.Core.Display
         /// <summary>카드에 띄울 최종 SP 비용.</summary>
         public int CardSpCost(Team viewer, CardActionDefinition card, UnitId actor) =>
             card.FinalSpCost(manager.Project(viewer).State, viewer, actor);
+
+        /// <summary>유닛 정보 창 값. 그 진영의 관측 장부 기준 — 숨은 패시브는 나오지 않는다. 장부에 없으면 null.</summary>
+        public UnitDetail Detail(Team viewer, UnitId unit)
+        {
+            var state = CurrentSource(viewer);
+            if (!state.Units.TryGet(unit, out var u)) return null;
+            var passives = manager.Passives;
+            var stats = u.BaseStats;
+            return new UnitDetail
+            {
+                Id = unit,
+                Attack = numbers.ToDisplay(StatCalculator.Calculate(state, passives, viewer,
+                    new StatQuery(StatKind.Attack, unit, UnitId.None), stats.Attack)),
+                Defense = numbers.ToDisplay(StatCalculator.Calculate(state, passives, viewer,
+                    new StatQuery(StatKind.Defense, unit, UnitId.None), stats.Defense)),
+                AttackAreaSize = TargetEvaluator.AttackAreaSize(state, passives, numbers, viewer, unit),
+                MoveLeft = ResourceSystem.Available(state, ResourceKey.ForUnit(ResourceKind.MoveBudget, unit)),
+                MoveCountLeft = ResourceSystem.Available(state, ResourceKey.ForUnit(ResourceKind.MoveCount, unit)),
+                PassiveIds = u.PassiveIds.ToList(),
+                Statuses = u.Statuses.ToList(),
+            };
+        }
 
         /// <summary>현재 값의 출처. 바꿀 곳은 여기 하나다 (4.4 재검토 조건).</summary>
         private BattleState CurrentSource(Team viewer) => manager.Observe(viewer).State;

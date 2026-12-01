@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ProjectS.Core;
+using ProjectS.Presentation.Ui;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ProjectS.Presentation.Battle
+{
+    /// <summary>연출이 화면 위에 띄우는 것. 연출(BoardPresenter)은 HUD 의 다른 부분을 모른다.</summary>
+    public interface IBattleFx
+    {
+        void Float(Vector3 world, string text, Color color);
+        void Banner(string text, float seconds);
+        void Cutscene(Sprite sprite, string caption, float seconds);
+    }
+
+    /// <summary>패의 카드 한 장의 표시 값. 값은 표시 창구(BattleDisplay)에서 온다 (4.4).</summary>
+    public readonly struct HandCard
+    {
+        public readonly CardId Id;
+        public readonly string Title;
+        public readonly int Cost;
+        public readonly string Owner;
+        public readonly string Detail;
+        public readonly Sprite Art;
+        public readonly bool Usable;
+        public readonly bool Armed;
+
+        public HandCard(CardId id, string title, int cost, string owner, string detail, Sprite art, bool usable, bool armed)
+        {
+            Id = id;
+            Title = title;
+            Cost = cost;
+            Owner = owner;
+            Detail = detail;
+            Art = art;
+            Usable = usable;
+            Armed = armed;
+        }
+
+        public string Signature => $"{Id}|{Title}|{Cost}|{Owner}|{Detail}|{Usable}|{Armed}";
+    }
+
+    /// <summary>
+    /// 전투 화면의 UI (기술 완성본용, 코드로 만든 uGUI). 장부를 읽지 않는다 — 전투 화면(BattleScreen)이 표시 값을 넣어 준다.
+    /// UI 작업 때 이 클래스의 그리는 부분만 갈아 끼운다.
+    /// </summary>
+    public sealed class BattleHud : MonoBehaviour, IBattleFx
+    {
+        private sealed class FloatText
+        {
+            public Text Label;
+            public Vector3 World;
+            public float Age;
+        }
+
+        public event Action<CardId> CardClicked;
+        public event Action EndTurnClicked;
+        public event Action RetryClicked;
+
+        private RectTransform root;
+        private Camera cam;
+        private Text stageText;
+        private Text turnText;
+        private Text spText;
+        private Text queueText;
+        private RectTransform queuePanel;
+        private Text infoText;
+        private Image infoPanel;
+        private Text toastText;
+        private float toastTime;
+        private RectTransform handRow;
+        private Button endTurn;
+        private Text bannerText;
+        private float bannerTime;
+        private Image cutsceneImage;
+        private Text cutsceneCaption;
+        private float cutsceneTime;
+        private Image resultPanel;
+        private Text resultTitle;
+        private Text resultReason;
+        private RectTransform labelLayer;
+        private string handSignature;
+        private readonly Dictionary<UnitId, Text> unitLabels = new Dictionary<UnitId, Text>();
+        private readonly List<FloatText> floats = new List<FloatText>();
+
+        public static BattleHud Create(Camera camera)
+        {
+            UiKit.EnsureEventSystem();
+            var canvas = UiKit.Canvas("BattleHud", 10);
+            var hud = canvas.gameObject.AddComponent<BattleHud>();
+            hud.cam = camera;
+            hud.Build((RectTransform)canvas.transform);
+            return hud;
+        }
+
+        private void Build(RectTransform canvas)
+        {
+            root = canvas;
+            labelLayer = UiKit.Rect("UnitLabels", root).Fill();
+
+            // 위쪽 막대: 스테이지·임무 / 턴 / SP
+            var top = UiKit.Panel("Top", root, UiKit.PanelColor).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(0, -56), Vector2.zero);
+            stageText = UiKit.Label(top, "", 20);
+            stageText.rectTransform.Place(Vector2.zero, new Vector2(0.5f, 1), new Vector2(20, 0), Vector2.zero);
+            turnText = UiKit.Label(top, "", 24, TextAnchor.MiddleCenter, UiKit.AccentColor);
+            turnText.rectTransform.Place(new Vector2(0.4f, 0), new Vector2(0.65f, 1));
+            spText = UiKit.Label(top, "", 24, TextAnchor.MiddleRight);
+            spText.rectTransform.Place(new Vector2(0.65f, 0), Vector2.one, Vector2.zero, new Vector2(-20, 0));
+
+            // 오른쪽: Queue
+            var queue = queuePanel = UiKit.Panel("Queue", root, UiKit.PanelColor).rectTransform
+                .PlaceAt(new Vector2(1, 1), new Vector2(-12, -68), new Vector2(330, 380));
+            var queueTitle = UiKit.Label(queue, "예약된 행동 (Queue)", 18, TextAnchor.UpperLeft, UiKit.MutedText);
+            queueTitle.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(12, -34), new Vector2(-12, -8));
+            queueText = UiKit.Label(queue, "", 17, TextAnchor.UpperLeft);
+            queueText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(12, 10), new Vector2(-12, -38));
+
+            // 왼쪽 아래: 유닛 정보
+            infoPanel = UiKit.Panel("UnitInfo", root, UiKit.PanelColor);
+            infoPanel.rectTransform.PlaceAt(new Vector2(0, 0), new Vector2(12, 250), new Vector2(360, 230));
+            infoText = UiKit.Label(infoPanel.transform, "", 18, TextAnchor.UpperLeft);
+            infoText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 10), new Vector2(-14, -10));
+            infoPanel.gameObject.SetActive(false);
+
+            // 아래: 패
+            var hand = UiKit.Panel("Hand", root, new Color(0, 0, 0, 0.35f)).rectTransform
+                .Place(Vector2.zero, new Vector2(1, 0), new Vector2(0, 0), new Vector2(0, 236));
+            handRow = UiKit.Rect("Cards", hand).Place(Vector2.zero, Vector2.one, new Vector2(390, 8), new Vector2(-230, -8));
+            var layout = handRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 10;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+
+            endTurn = UiKit.Button(hand, "턴 종료", () => EndTurnClicked?.Invoke(), 26);
+            ((RectTransform)endTurn.transform).PlaceAt(new Vector2(1, 0), new Vector2(-20, 70), new Vector2(190, 96));
+
+            toastText = UiKit.Label(root, "", 22, TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.6f));
+            toastText.rectTransform.PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 250), new Vector2(1000, 40));
+
+            bannerText = UiKit.Label(root, "", 54, TextAnchor.MiddleCenter, UiKit.AccentColor);
+            bannerText.rectTransform.PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(1200, 90));
+            bannerText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
+
+            cutsceneImage = UiKit.Picture(root, null, new Color(0, 0, 0, 0));
+            cutsceneImage.rectTransform.Fill();
+            cutsceneImage.preserveAspect = true;
+            cutsceneCaption = UiKit.Label(cutsceneImage.transform, "", 48, TextAnchor.LowerCenter, Color.white);
+            cutsceneCaption.rectTransform.Place(Vector2.zero, new Vector2(1, 0.25f));
+            cutsceneCaption.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+            cutsceneImage.gameObject.SetActive(false);
+
+            resultPanel = UiKit.Panel("Result", root, new Color(0, 0, 0, 0.75f));
+            resultPanel.rectTransform.Fill();
+            resultTitle = UiKit.Label(resultPanel.transform, "", 72, TextAnchor.MiddleCenter, UiKit.AccentColor);
+            resultTitle.rectTransform.PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(1000, 110));
+            resultReason = UiKit.Label(resultPanel.transform, "", 28, TextAnchor.MiddleCenter);
+            resultReason.rectTransform.PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(1000, 60));
+            var retry = UiKit.Button(resultPanel.transform, "다시 시도", () => RetryClicked?.Invoke(), 28);
+            ((RectTransform)retry.transform).PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, -80), new Vector2(260, 80));
+            resultPanel.gameObject.SetActive(false);
+        }
+
+        // ---------------- 값 넣기 ----------------
+
+        public void SetTop(string stage, string turn, string sp)
+        {
+            stageText.text = stage;
+            turnText.text = turn;
+            spText.text = sp;
+        }
+
+        public void SetQueue(IEnumerable<string> lines)
+        {
+            var list = lines.ToList();
+            queueText.text = list.Count == 0 ? "<color=#8a8f99>비어 있음</color>" : string.Join("\n", list);
+        }
+
+        /// <summary>Queue 목록은 디버그용이다. 완성본에서는 끄고 Queue 는 화면 밖에서만 돈다.</summary>
+        public void SetQueueVisible(bool visible) => queuePanel.gameObject.SetActive(visible);
+
+        public void SetUnitInfo(string text)
+        {
+            infoPanel.gameObject.SetActive(!string.IsNullOrEmpty(text));
+            infoText.text = text ?? "";
+        }
+
+        public void SetEndTurn(bool enabled, string text)
+        {
+            endTurn.interactable = enabled;
+            endTurn.SetText(text);
+        }
+
+        public void Toast(string message)
+        {
+            toastText.text = message;
+            toastTime = 3f;
+        }
+
+        public void ShowResult(string title, string reason)
+        {
+            resultPanel.gameObject.SetActive(true);
+            resultTitle.text = title;
+            resultReason.text = reason;
+        }
+
+        public bool ResultShown => resultPanel.gameObject.activeSelf;
+
+        public void SetHand(IReadOnlyList<HandCard> cards)
+        {
+            string signature = string.Join(";", cards.Select(c => c.Signature));
+            if (signature == handSignature) return;
+            handSignature = signature;
+
+            foreach (Transform child in handRow) Destroy(child.gameObject);
+            foreach (var card in cards) CreateCard(card);
+        }
+
+        private void CreateCard(HandCard card)
+        {
+            var id = card.Id;
+            var button = UiKit.Button(handRow, "", () => CardClicked?.Invoke(id));
+            var rect = (RectTransform)button.transform;
+            rect.sizeDelta = new Vector2(150, 210);
+            var image = button.GetComponent<Image>();
+            image.color = card.Armed ? new Color(0.55f, 0.45f, 0.15f) : card.Usable ? UiKit.ButtonColor : new Color(0.16f, 0.17f, 0.2f);
+            Destroy(button.GetComponentInChildren<Text>().gameObject);
+
+            var cost = UiKit.Label(rect, card.Cost.ToString(), 30, TextAnchor.UpperLeft, UiKit.AccentColor);
+            cost.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(10, -42), new Vector2(-10, -4));
+            var owner = UiKit.Label(rect, card.Owner, 15, TextAnchor.UpperRight, UiKit.MutedText);
+            owner.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(10, -30), new Vector2(-8, -8));
+            if (card.Art != null)
+            {
+                var art = UiKit.Picture(rect, card.Art, Color.clear);
+                art.rectTransform.Place(new Vector2(0, 0.45f), new Vector2(1, 0.8f), new Vector2(8, 0), new Vector2(-8, 0));
+            }
+
+            var title = UiKit.Label(rect, card.Title, 20, TextAnchor.MiddleCenter);
+            title.rectTransform.Place(new Vector2(0, 0.38f), new Vector2(1, 0.62f), new Vector2(6, 0), new Vector2(-6, 0));
+            var detail = UiKit.Label(rect, card.Detail, 15, TextAnchor.UpperCenter, card.Usable ? UiKit.TextColor : UiKit.MutedText);
+            detail.rectTransform.Place(Vector2.zero, new Vector2(1, 0.38f), new Vector2(8, 6), new Vector2(-8, 0));
+        }
+
+        /// <summary>말 위의 이름표. 매 프레임 월드 위치를 받아 화면 좌표로 옮긴다.</summary>
+        public void SetUnitLabel(UnitId id, string text, Vector3 world, bool visible, Color color)
+        {
+            if (!unitLabels.TryGetValue(id, out var label))
+            {
+                label = UiKit.Label(labelLayer, "", 16, TextAnchor.MiddleCenter);
+                label.rectTransform.sizeDelta = new Vector2(200, 24);
+                label.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+                unitLabels[id] = label;
+            }
+
+            label.gameObject.SetActive(visible);
+            if (!visible) return;
+            label.text = text;
+            label.color = color;
+            label.rectTransform.anchoredPosition = ToCanvas(world + new Vector3(0, 0.62f, 0));
+        }
+
+        private Vector2 ToCanvas(Vector3 world)
+        {
+            var screen = cam.WorldToScreenPoint(world);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(labelLayer, screen, null, out var local);
+            return local;
+        }
+
+        // ---------------- 연출 ----------------
+
+        public void Float(Vector3 world, string text, Color color)
+        {
+            var label = UiKit.Label(labelLayer, text, 28, TextAnchor.MiddleCenter, color);
+            label.rectTransform.sizeDelta = new Vector2(240, 40);
+            label.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+            floats.Add(new FloatText { Label = label, World = world });
+        }
+
+        public void Banner(string text, float seconds)
+        {
+            bannerText.text = text;
+            bannerTime = seconds;
+        }
+
+        public void Cutscene(Sprite sprite, string caption, float seconds)
+        {
+            cutsceneImage.sprite = sprite;
+            cutsceneImage.color = sprite != null ? Color.white : new Color(0, 0, 0, 0.6f);
+            cutsceneCaption.text = caption;
+            cutsceneTime = seconds;
+            cutsceneImage.gameObject.SetActive(true);
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+
+            toastTime -= dt;
+            toastText.enabled = toastTime > 0f;
+
+            bannerTime -= dt;
+            bannerText.enabled = bannerTime > 0f;
+
+            if (cutsceneImage.gameObject.activeSelf && (cutsceneTime -= dt) <= 0f) cutsceneImage.gameObject.SetActive(false);
+
+            for (int i = floats.Count - 1; i >= 0; i--)
+            {
+                var f = floats[i];
+                f.Age += dt;
+                if (f.Age >= 1f)
+                {
+                    Destroy(f.Label.gameObject);
+                    floats.RemoveAt(i);
+                    continue;
+                }
+
+                f.Label.rectTransform.anchoredPosition = ToCanvas(f.World + new Vector3(0, 0.4f + f.Age * 0.8f, 0));
+                var c = f.Label.color;
+                f.Label.color = new Color(c.r, c.g, c.b, 1f - Mathf.Max(0f, f.Age - 0.6f) / 0.4f);
+            }
+        }
+    }
+}

@@ -77,6 +77,7 @@ namespace ProjectS.Core.Actions
         private readonly IActionPresenter presenter;
         private readonly IBattleLog log;
         private readonly BattleRules rules;
+        private readonly StageRules stage;
 
         /// <summary>재생 중인 행동(재생 묶음이면 여럿)과 그 결과 묶음·연출. 원본 반영 전이다.</summary>
         private List<PlayingEntry> playing;
@@ -96,6 +97,12 @@ namespace ProjectS.Core.Actions
 
         public BattleRules Rules => rules;
         public bool IsShutdown { get; private set; }
+
+        /// <summary>
+        /// 스테이지 판정 결과 (1.2). 원본 반영 때마다 StageRuleEvaluator 로 판정하고, 정해지면 전투를 종료한다.
+        /// 판정은 상태 변화·Queue 취소·알림과 같은 필수 연출 경계에서 한다 (4.3). 스테이지 규칙 없이 만든 전투는 판정하지 않는다.
+        /// </summary>
+        public StageOutcome Outcome { get; private set; } = StageOutcome.Undecided;
 
         /// <summary>
         /// 지금까지 발견한 숨김 요소 전부 (6.2 발견 기록 두 층). 전투 시작 때 BattleSetup.MarkDiscovered 로 받은 이전 시도의 발견 +
@@ -125,9 +132,10 @@ namespace ProjectS.Core.Actions
         public int RejectedMovesWhilePlaying { get; private set; }
 
         public ActionManager(BattleState original, IRandomSource random, PassiveCatalog passives = null,
-            IActionPresenter presenter = null, IBattleLog log = null, BattleRules rules = null)
+            IActionPresenter presenter = null, IBattleLog log = null, BattleRules rules = null, StageRules stage = null)
         {
             this.rules = rules ?? BattleRules.Default;
+            this.stage = stage;
             this.original = original ?? throw new ArgumentNullException(nameof(original));
             this.random = random ?? throw new ArgumentNullException(nameof(random));
             this.passives = passives ?? PassiveCatalog.Empty;
@@ -343,11 +351,13 @@ namespace ProjectS.Core.Actions
             scheduler.ClearPlaying();
             playing = null;
 
+            var applied = new List<StateChange>();
             foreach (var entry in entries)
             {
                 var action = entry.Action;
                 var bundle = entry.Bundle;
                 ResultApplier.Apply(original, bundle, log);
+                applied.AddRange(bundle.Changes);
 
                 // 재생 중에 새로 들어온 같은 Actor 의 행동도 '남은 Queue 행동'이므로 다시 모은다.
                 AddSameActorCancellations(action, bundle);
@@ -359,8 +369,17 @@ namespace ProjectS.Core.Actions
                 Publish(new ActionFinishedNotice(action, bundle.Changes, cancelled));
             }
 
-            // TODO(설계서 1.2, 10.3-4): StageRuleEvaluator 의 승패 판정을 여기서 한다.
-            //  동시 전멸 시 판정 등 종료 조건은 [미정] — 스테이지 흐름 단계에서 정한다.
+            JudgeStage(applied);
+        }
+
+        /// <summary>승패 판정 (1.2, 10.3-4). 결과가 정해지면 남은 Queue 를 정리하고 전투를 끝낸다.</summary>
+        private void JudgeStage(IReadOnlyList<StateChange> applied)
+        {
+            if (stage == null || Outcome.IsDecided) return;
+            var outcome = StageRuleEvaluator.Evaluate(original, applied, stage);
+            if (!outcome.IsDecided) return;
+            Outcome = outcome;
+            Shutdown($"스테이지 {(outcome.Result == StageResult.Victory ? "승리" : "패배")}: {outcome.Reason}");
         }
 
         private sealed class PlayingEntry

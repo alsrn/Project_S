@@ -23,16 +23,43 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("턴당 이동 칸 수. 닿을 수 있는 칸은 이 값으로 역산한다 (상하좌우 경로 길이)")]
         [SerializeField, Min(0)] private int moveTiles = DefaultMoveTiles;
 
-        [Tooltip("공격 범위 N: 자기 칸을 가운데에 둔 N×N. 홀수를 권장한다 (짝수 처리 방식은 디자인 확인 중)")]
+        [Tooltip("공격 범위 N: 자기 칸을 가운데에 둔 N×N. 짝수면 오른쪽 아래가 한 칸 넓다")]
         [SerializeField, Min(1)] private int attackAreaSize = DefaultAttackAreaSize;
 
         [Tooltip("패시브 ID. 지금 있는 것: frenzy(광분), indomitable(불굴), acute-poison(급성 중독)")]
         [SerializeField] private List<string> passiveIds = new List<string>();
 
+        [Header("표시")]
+        [Tooltip("화면에 보이는 이름. 비우면 ID")]
+        [SerializeField] private string displayName = "";
+
+        [Tooltip("아트가 없을 때 말 색")]
+        [SerializeField] private Color color = Color.white;
+
+        [Tooltip("스탠딩 일러스트 (편성 화면·정보 창). 없어도 된다")]
+        [SerializeField] private Sprite portrait;
+
+        [Tooltip("전장 말 그림. 없으면 색 원으로 그린다")]
+        [SerializeField] private Sprite boardSprite;
+
+        [Header("카드")]
+        [Tooltip("이 캐릭터의 카드 (평타·스킬·궁극기). 덱에 넣는 장 수는 카드마다 정한다")]
+        [SerializeField] private List<CardDefinitionAsset> cards = new List<CardDefinitionAsset>();
+
         public const int DefaultMoveTiles = 4;
         public const int DefaultAttackAreaSize = 3;
 
         public string DefinitionId => string.IsNullOrEmpty(definitionId) ? name : definitionId;
+        public string DisplayName => string.IsNullOrEmpty(displayName) ? DefinitionId : displayName;
+        public Color Color => color;
+        public Sprite Portrait => portrait;
+        public Sprite BoardSprite => boardSprite;
+        public IReadOnlyList<CardDefinitionAsset> Cards => cards;
+        public int MaxHp => maxHp;
+        public int Attack => attack;
+        public int Defense => defense;
+        public int MoveTiles => moveTiles;
+        public int AttackAreaSize => attackAreaSize;
 
         public IReadOnlyList<string> PassiveIds => passiveIds;
 
@@ -44,11 +71,5 @@ namespace ProjectS.Presentation.Definitions
 
         private static UnitStats ToStats(int maxHp, int attack, int defense, int moveTiles, int attackAreaSize) =>
             new UnitStats(Fixed.FromInt(maxHp), Fixed.FromInt(attack), Fixed.FromInt(defense), attackAreaSize, moveTiles);
-
-        private void OnValidate()
-        {
-            if (attackAreaSize % 2 == 0)
-                Debug.LogWarning($"[{name}] 공격 범위 {attackAreaSize} 는 짝수입니다. 지금은 {attackAreaSize - 1}×{attackAreaSize - 1} 과 같게 처리됩니다.", this);
-        }
     }
 }

@@ -2,7 +2,9 @@
     "name": "ProjectS.Presentation.Editor",
     "rootNamespace": "ProjectS.Presentation.Editor",
     "references": [
-        "ProjectS.Presentation"
+        "ProjectS.Presentation",
+        "ProjectS.Core",
+        "Unity.RenderPipelines.Universal.2D.Runtime"
     ],
     "includePlatforms": [
         "Editor"
