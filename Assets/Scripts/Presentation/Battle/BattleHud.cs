@@ -58,7 +58,7 @@ namespace ProjectS.Presentation.Battle
 
         public event Action<CardId> CardClicked;
         public event Action EndTurnClicked;
-        public event Action RetryClicked;
+        public event Action ContinueClicked;
 
         private RectTransform root;
         private Camera cam;
@@ -160,7 +160,7 @@ namespace ProjectS.Presentation.Battle
             resultTitle.rectTransform.PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(1000, 110));
             resultReason = UiKit.Label(resultPanel.transform, "", 28, TextAnchor.MiddleCenter);
             resultReason.rectTransform.PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(1000, 60));
-            var retry = UiKit.Button(resultPanel.transform, "다시 시도", () => RetryClicked?.Invoke(), 28);
+            var retry = UiKit.Button(resultPanel.transform, "결산", () => ContinueClicked?.Invoke(), 28);
             ((RectTransform)retry.transform).PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, -80), new Vector2(260, 80));
             resultPanel.gameObject.SetActive(false);
         }

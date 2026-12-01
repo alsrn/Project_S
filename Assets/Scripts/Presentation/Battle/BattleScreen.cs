@@ -15,6 +15,19 @@ using UnityEngine.InputSystem;
 
 namespace ProjectS.Presentation.Battle
 {
+    /// <summary>전투 결과 요약 (1.2 '정산'). 표시 창구 값으로 만든다.</summary>
+    public sealed class BattleReport
+    {
+        public bool Victory;
+        public string Reason;
+        public int Turns;
+        public int TurnLimit;
+        public int EnemiesDefeated;
+        public int EnemyCount;
+        public readonly List<(string name, long hp, long maxHp, bool defeated)> Allies = new List<(string, long, long, bool)>();
+        public int NewDiscoveries;
+    }
+
     /// <summary>
     /// 전투 화면 하나 (1.2 의 '전투' 단계). 입력을 받아 요청을 만들고, 표시 창구 값으로 전장·UI 를 그린다.
     ///
@@ -29,8 +42,10 @@ namespace ProjectS.Presentation.Battle
     /// </summary>
     public sealed class BattleScreen : MonoBehaviour
     {
-        /// <summary>전투가 끝나고 플레이어가 결과 화면에서 고른 것. 발견 기록은 다음 시도로 넘긴다 (6.2, 6.3).</summary>
-        public event Action<BattleScreen> RetryRequested;
+        /// <summary>전투가 끝나고 플레이어가 결과 화면에서 '결산'을 눌렀다. 발견 기록은 Session.Manager 에서 읽어 저장한다 (6.2, 6.3).</summary>
+        public event Action<BattleScreen, BattleReport> Finished;
+
+        private int discoveriesAtStart;
 
         private BattleSession session;
         private BuiltBattle built;
@@ -71,7 +86,7 @@ namespace ProjectS.Presentation.Battle
             hud.transform.SetParent(transform, false);
             hud.CardClicked += OnCardClicked;
             hud.EndTurnClicked += OnEndTurn;
-            hud.RetryClicked += () => RetryRequested?.Invoke(this);
+            hud.ContinueClicked += () => Finished?.Invoke(this, Report());
             hud.SetQueueVisible(showQueue);
 
             var log = new UnityBattleLog();
@@ -88,16 +103,28 @@ namespace ProjectS.Presentation.Battle
             rig.Fit(built.Stage.Width, built.Stage.Height);
 
             selected = built.Party.FirstOrDefault();
+            discoveriesAtStart = launch.DiscoveredMapObjects.Count + launch.DiscoveredPassives.Count;
             session.Begin();
         }
 
-        /// <summary>다음 시도에 넘길 발견 기록.</summary>
-        public void CopyDiscoveries(BattleLaunch next)
+        private BattleReport Report()
         {
-            next.DiscoveredPassives.Clear();
-            next.DiscoveredPassives.AddRange(session.Manager.DiscoveredPassives);
-            next.DiscoveredMapObjects.Clear();
-            next.DiscoveredMapObjects.AddRange(session.Manager.DiscoveredMapObjects);
+            var manager = session.Manager;
+            var snapshot = session.Display.Snapshot(Team.Player);
+            var report = new BattleReport
+            {
+                Victory = manager.Outcome.Result == StageResult.Victory,
+                Reason = manager.Outcome.Reason,
+                Turns = manager.Observe(Team.Player).State.Turn.TurnNumber,
+                TurnLimit = built.Stage.TurnLimit,
+                EnemyCount = built.Enemies.Count,
+                EnemiesDefeated = built.Enemies.Count(id => snapshot.TryGetUnit(id, out var e) && e.IsDefeated),
+                NewDiscoveries = Math.Max(0, manager.DiscoveredMapObjects.Count() + manager.DiscoveredPassives.Count() - discoveriesAtStart),
+            };
+            foreach (var id in built.Party)
+                if (snapshot.TryGetUnit(id, out var u))
+                    report.Allies.Add((built.Label(id), u.Hp, u.MaxHp, u.IsDefeated));
+            return report;
         }
 
         private void Update()
