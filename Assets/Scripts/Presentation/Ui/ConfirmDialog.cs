@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -8,6 +9,8 @@ namespace ProjectS.Presentation.Ui
     /// <summary>
     /// 확인 창: 화면을 어둡게 덮고 글과 '확인'·'취소'. Esc = 취소, Enter = 확인. 어느 쪽이든 닫히며 Closed 를 알린다.
     /// 다른 화면 위에 뜨도록 자기 캔버스(정렬 순서 50)를 가진다.
+    /// 한 번에 하나만 뜬다. 열 때 UI 선택을 비운다 — 창을 연 버튼이 선택된 채로 남으면 Enter(UI 제출)가 그 버튼을 다시 눌러
+    /// 창이 하나 더 뜨고, 화면이 바뀐 뒤에도 그 창이 남는다 (0.1.1 버그). 연 프레임의 키 입력은 받지 않는다.
     /// </summary>
     public sealed class ConfirmDialog : MonoBehaviour
     {
@@ -16,15 +19,23 @@ namespace ProjectS.Presentation.Ui
 
         public event Action Closed;
 
+        /// <summary>지금 떠 있는 확인 창 (없으면 null).</summary>
+        public static ConfirmDialog Current { get; private set; }
+
         private Action onConfirm;
         private bool done;
+        private int openedFrame;
 
         public static ConfirmDialog Show(string message, string confirmText, Action onConfirm)
         {
+            if (Current != null) return Current;
             UiKit.EnsureEventSystem();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             var canvas = UiKit.Canvas("ConfirmDialog", 50);
             var dialog = canvas.gameObject.AddComponent<ConfirmDialog>();
+            Current = dialog;
             dialog.onConfirm = onConfirm;
+            dialog.openedFrame = Time.frameCount;
             var root = (RectTransform)canvas.transform;
 
             UiKit.Panel("Dim", root, new Color(0, 0, 0, 0.6f)).rectTransform.Fill();
@@ -51,7 +62,7 @@ namespace ProjectS.Presentation.Ui
         private void Update()
         {
             var keyboard = Keyboard.current;
-            if (keyboard == null || done) return;
+            if (keyboard == null || done || Time.frameCount == openedFrame) return;
             if (keyboard.escapeKey.wasPressedThisFrame) Close(false);
             else if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame) Close(true);
         }
@@ -61,9 +72,16 @@ namespace ProjectS.Presentation.Ui
             if (done) return;
             done = true;
             LastClosedFrame = Time.frameCount;
+            if (Current == this) Current = null;
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             Destroy(gameObject);
             Closed?.Invoke();
             if (confirmed) onConfirm?.Invoke();
+        }
+
+        private void OnDestroy()
+        {
+            if (Current == this) Current = null;
         }
     }
 }
