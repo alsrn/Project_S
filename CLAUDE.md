@@ -116,3 +116,9 @@ Unity 6.3 LTS, C#. SRPG × 덱빌딩 전투.
   - 숫자 키 1~9 = 패의 그 자리 카드. Enter = 경유지가 있으면 이동 확정, 없고 고른 카드도 없으면 턴 종료 (시안의 'enter' 표시) [임시].
 - 결산 화면 = 시안 DefeatExample: 왼쪽 스탠딩 일러스트(살아남은 첫 아군), VICTORY/DEFEAT, 'STAGE n : 이름', 달성 목표(달성한 것 표시), 전투 기록(보상 자리 — 보상 없음). 버튼 승리: 홈으로·카드 편성·다음 전투 / 패배: 홈으로·재도전·카드 편성. 카드 편성 = 그 스테이지 선택 화면에서 덱 변경 창.
 - 스토리 화면(StoryExample)은 대사·선택지 데이터가 없어 아직 만들지 않는다. 스테이지 선택 배경(창고)은 PNG 가 없어 비워 둔다.
+
+## 릴리즈 빌드
+- 프리릴리즈 0.1.0 (2026-12-01): 메뉴 Project S > 빌드 > 프리릴리즈 빌드, 또는 `-executeMethod ProjectS.Presentation.Editor.ReleaseBuild.BuildBatch`. Windows 64비트, 개발 빌드 아님, 빌드 목록에서 켜진 씬(Game.unity)만. 결과는 Builds/ProjectS_{버전}/ (커밋하지 않음). 버전·회사 이름은 `ReleaseBuild` 상수에 있다.
+- 회사 이름 = '7등분의 오타쿠' (팀명). 저장 위치 AppData/LocalLow/7등분의 오타쿠/Project S — 바꾸면 테스터 저장 기록이 끊긴다.
+- 릴리즈 빌드에서는 씬의 개발용 설정(바로 시작, 디버그 패널 처음부터 보이기)을 무시한다. Queue 목록은 디버그 패널: 처음엔 숨김, F2 로 켜고 끈다. F1 = 에러 표시. 타이틀 오른쪽 아래에 버전.
+- 쓰지 않는 com.unity.ai.inference(Sentis) 패키지는 뺐다 (빌드 14MB+·경고 485개의 원인).

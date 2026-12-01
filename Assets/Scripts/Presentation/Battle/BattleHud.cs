@@ -175,7 +175,7 @@ namespace ProjectS.Presentation.Battle
             // 오른쪽: Queue (디버그용)
             var queue = queuePanel = UiKit.Panel("Queue", root, UiKit.PanelColor).rectTransform
                 .PlaceAt(new Vector2(1, 1), new Vector2(-12, -94), new Vector2(330, 360));
-            var queueTitle = UiKit.Label(queue, "예약된 행동 (Queue)", 18, TextAnchor.UpperLeft, UiKit.MutedText);
+            var queueTitle = UiKit.Label(queue, "디버그: 예약된 행동 (Queue)  F2 숨기기", 18, TextAnchor.UpperLeft, UiKit.MutedText);
             queueTitle.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(12, -34), new Vector2(-12, -8));
             queueText = UiKit.Label(queue, "", 17, TextAnchor.UpperLeft);
             queueText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(12, 10), new Vector2(-12, -38));
@@ -306,7 +306,7 @@ namespace ProjectS.Presentation.Battle
             queueText.text = list.Count == 0 ? "<color=#8a8f99>비어 있음</color>" : string.Join("\n", list);
         }
 
-        /// <summary>Queue 목록은 디버그용이다. 완성본에서는 끄고 Queue 는 화면 밖에서만 돈다.</summary>
+        /// <summary>Queue 목록은 디버그 패널이다. 처음 보이기 여부만 정하고, F2 로 켜고 끈다. Queue 자체는 화면과 상관없이 돈다.</summary>
         public void SetQueueVisible(bool visible) => queuePanel.gameObject.SetActive(visible);
 
         /// <summary>
@@ -568,6 +568,8 @@ namespace ProjectS.Presentation.Battle
         private void Update()
         {
             float dt = Time.deltaTime;
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard != null && keyboard.f2Key.wasPressedThisFrame) queuePanel.gameObject.SetActive(!queuePanel.gameObject.activeSelf);
 
             toastTime -= dt;
             toastText.enabled = toastTime > 0f;

@@ -58,6 +58,10 @@ namespace ProjectS.Presentation.Flow
             Add(menu, skin.titleLoad, "불러오기", null, false);
             Add(menu, skin.titleOption, "옵션", null, false);
             Add(menu, skin.titleExit, "끝내기", Quit, true);
+
+            // 버전 (Player Settings 의 Version — 프리릴리즈 빌드는 0.1.0)
+            var version = UiKit.Label(root, $"v{Application.version}" + (Debug.isDebugBuild ? " (dev)" : ""), 18, TextAnchor.LowerRight, UiKit.MutedText);
+            version.rectTransform.PlaceAt(new Vector2(1, 0), new Vector2(-24, 16), new Vector2(400, 30));
             return screen;
         }
 

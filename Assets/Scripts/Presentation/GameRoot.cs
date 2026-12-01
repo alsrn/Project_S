@@ -28,8 +28,11 @@ namespace ProjectS.Presentation
         [Tooltip("전투 무작위 시드. 다시 시도할 때마다 1씩 는다")]
         [SerializeField] private int seed = 1;
 
-        [Tooltip("디버그용 Queue 목록 표시. 완성본에서는 끈다 (Queue 는 화면에 보이지 않고 기저에서 돈다)")]
+        [Tooltip("디버그 패널(Queue 목록)을 처음부터 보이기 — 에디터·개발 빌드에서만. 어디서든 F2 로 켜고 끈다 (Queue 는 기저에서 돈다)")]
         [SerializeField] private bool showQueue = true;
+
+        /// <summary>개발용 설정(바로 시작, 디버그 패널 처음부터 보이기)은 에디터와 개발 빌드에서만 듣는다. 릴리즈 빌드는 씬 값과 상관없이 끈다.</summary>
+        private static bool DevSettingsAllowed => Application.isEditor || Debug.isDebugBuild;
 
         private StageFlowController flow;
 
@@ -49,8 +52,8 @@ namespace ProjectS.Presentation
             }
 
             var rig = cameraRig != null ? cameraRig : CameraRig.Direct(worldCamera);
-            flow = new StageFlowController(catalog, rig, SaveStore.Default(), showQueue, (ulong)Mathf.Max(1, seed));
-            if (quickStart) flow.QuickStart(stageIndex);
+            flow = new StageFlowController(catalog, rig, SaveStore.Default(), showQueue && DevSettingsAllowed, (ulong)Mathf.Max(1, seed));
+            if (quickStart && DevSettingsAllowed) flow.QuickStart(stageIndex);
             else flow.ShowTitle();
         }
     }
