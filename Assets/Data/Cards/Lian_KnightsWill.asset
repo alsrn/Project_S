@@ -1,0 +1,88 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70537efef1e14754ba5b2e8ba3dfe03d, type: 3}
+  m_Name: Lian_KnightsWill
+  m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.CardDefinitionAsset
+  definitionId: lian-knights-will
+  displayName: "\uAE30\uC0AC\uC758 \uC758\uC9C0"
+  spCost: 4
+  damageCoefficientPercent: 100
+  targetSteps: []
+  effects:
+  - kind: 5
+    amount: 80
+    targetStep: -1
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 1
+    stat: 5
+    role: 0
+    multiplyPercent: 100
+    turns: 1
+    areaSize: 3
+    relation: 0
+  - kind: 6
+    amount: 60
+    targetStep: -1
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 5
+    role: 0
+    multiplyPercent: 100
+    turns: 2
+    areaSize: 3
+    relation: 0
+  - kind: 6
+    amount: 30
+    targetStep: -1
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 6
+    role: 0
+    multiplyPercent: 100
+    turns: 2
+    areaSize: 3
+    relation: 0
+  - kind: 7
+    amount: 0
+    targetStep: -1
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 5
+    role: 0
+    multiplyPercent: 100
+    turns: 1
+    areaSize: 3
+    relation: 0
+  - kind: 9
+    amount: 1
+    targetStep: -1
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 5
+    role: 0
+    multiplyPercent: 100
+    turns: 1
+    areaSize: 3
+    relation: 0
+  tags: []
+  copiesInDeck: 1
+  description: "\uCD5C\uB300 HP 80% \uD68C\uBCF5, \uACF5\uACA9\uB825 +60\xB7\uBC29\uC5B4\uB825
+    +30 (2\uD134), \uB514\uBC84\uD504 \uD574\uC81C, \uC774\uBC88 \uD134 \uC774\uB3D9
+    +1"
+  ultimate: 1
+  cutscene: {fileID: 0}
+  art: {fileID: 0}

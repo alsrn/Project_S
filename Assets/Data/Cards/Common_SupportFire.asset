@@ -27,9 +27,18 @@ MonoBehaviour:
     amount: 20
     targetStep: 0
     secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 5
+    role: 0
+    multiplyPercent: 100
+    turns: 1
+    areaSize: 3
+    relation: 0
   tags: []
   copiesInDeck: 1
   description: "\uC0AC\uAC70\uB9AC \uC81C\uD55C \uC5C6\uC774 \uACE0\uC815 \uD53C\uD574
     20"
+  ultimate: 0
   cutscene: {fileID: 0}
   art: {fileID: 0}

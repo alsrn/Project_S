@@ -9,9 +9,9 @@ namespace ProjectS.Presentation.Editor
     /// <summary>
     /// 1스테이지 데이터 에셋을 기획 표 값으로 만든다 (Assets/Data). 값은 모두 [임시값] — CLAUDE.md 「v3 반영 전 변경」.
     /// '만들기'는 없는 에셋만 만들고, '덮어쓰기'는 아래 표의 값으로 다시 채운다 (인스펙터에서 고친 값이 사라진다).
-    /// 지금 효과로 표현할 수 있는 카드만 넣는다. 나머지 카드는 효과가 생기는 B-2 에서 이 표에 더한다.
+    /// 기획표에 지속 턴이 없는 효과(방패 활성화)와 사거리가 없는 아군 대상(혈청 투여 = 공격 범위)은 [임시값]이다.
     /// </summary>
-    internal static class StageOneDataMenu
+    public static class StageOneDataMenu
     {
         private const string Root = "Assets/Data";
 
@@ -31,12 +31,15 @@ namespace ProjectS.Presentation.Editor
         private sealed class EffectRow
         {
             public int Kind, Amount, TargetStep, SecondStep = 1;
+            public bool IgnoreDefense;
+            public int HealBasis, Stat = 5, Role, MultiplyPercent = 100, Turns = 1, AreaSize = 3, Relation;
         }
 
         private sealed class CardRow
         {
             public string File, Id, Name, Description;
             public int Cost, CoefficientPercent = 100, Copies = 1;
+            public bool Ultimate;
             public string[] Tags = new string[0];
             public StepRow[] Steps = new StepRow[0];
             public EffectRow[] Effects = new EffectRow[0];
@@ -44,15 +47,60 @@ namespace ProjectS.Presentation.Editor
 
         // TargetChoice: Unit 0, MapObject 1, UnitOrMapObject 2, Tile 3, Path 4
         // TeamRelation: Enemy 0, Ally 1, Self 2, Any 3 / RangeBasis: None 0, CasterAttackArea 1, FromStepUnit 2
-        // EffectKind: CoefficientDamage 0, FixedDamage 1, DrawCards 2, MoveAlongPath 3, Teleport 4
+        // EffectKind: CoefficientDamage 0, FixedDamage 1, DrawCards 2, MoveAlongPath 3, Teleport 4, Heal 5, StatModifier 6,
+        //   Cleanse 7, RestoreSp 8, GrantMove 9, AreaFixedDamage 10, AreaStatModifier 11, Cooldown 12
+        // StatKind: Damage 0, Heal 1, CardCost 2, Range 3, MoveBudget 4, Attack 5, Defense 6 / StatRole: Own 0, DamageDealt 1, DamageTaken 2
+        // HealBasis: Fixed 0, MaxHpPercent 1, CurrentHpPercent 2 / 대상 단계 −1 = 시전자 자신
+        private const int Self = -1;
+
+        private static StepRow EnemyInArea => new StepRow { Choice = 2, Relation = 0, Range = 1 };
+
+        private static EffectRow Coefficient(int percent, bool ignoreDefense = false) =>
+            new EffectRow { Kind = 0, Amount = percent, IgnoreDefense = ignoreDefense };
+
+        private static EffectRow Stat(int target, int stat, int add, int turns, int multiply = 100, int role = 0) =>
+            new EffectRow { Kind = 6, TargetStep = target, Stat = stat, Amount = add, MultiplyPercent = multiply, Turns = turns, Role = role };
+
+        private static EffectRow Heal(int target, int basis, int amount) =>
+            new EffectRow { Kind = 5, TargetStep = target, HealBasis = basis, Amount = amount };
+
         private static readonly CardRow[] Cards =
         {
+            // 클레어
             new CardRow { File = "Clare_SpinSlash", Id = "clare-spin-slash", Name = "회전 베기", Cost = 1, CoefficientPercent = 200,
                 Tags = new[] { "frenzy" }, Description = "공격력 ×2 피해" },
+            new CardRow { File = "Clare_DownStrike", Id = "clare-down-strike", Name = "내려 찍기", Cost = 3, Tags = new[] { "frenzy" },
+                Description = "공격력 ×3 피해, 방어 무시", Steps = new[] { EnemyInArea }, Effects = new[] { Coefficient(300, true) } },
+            new CardRow { File = "Clare_Slaughter", Id = "clare-slaughter", Name = "살육", Cost = 5, Ultimate = true, Tags = new[] { "frenzy" },
+                Description = "자신 공격력 +70 (2턴) 후 공격력 ×5 피해", Steps = new[] { EnemyInArea },
+                Effects = new[] { Stat(Self, 5, 70, 2), Coefficient(500) } },
+            // 리안
             new CardRow { File = "Lian_Swing", Id = "lian-swing", Name = "휘두르기", Cost = 1, CoefficientPercent = 100,
                 Description = "공격력 ×1 피해" },
+            new CardRow { File = "Lian_ShieldUp", Id = "lian-shield-up", Name = "방패 활성화", Cost = 2,
+                Description = "자신 방어력 +20 (1턴), 현재 HP 20% 회복",
+                Effects = new[] { Stat(Self, 6, 20, 1), Heal(Self, 2, 20) } },
+            new CardRow { File = "Lian_KnightsWill", Id = "lian-knights-will", Name = "기사의 의지", Cost = 4, Ultimate = true,
+                Description = "최대 HP 80% 회복, 공격력 +60·방어력 +30 (2턴), 디버프 해제, 이번 턴 이동 +1",
+                Effects = new[]
+                {
+                    Heal(Self, 1, 80), Stat(Self, 5, 60, 2), Stat(Self, 6, 30, 2), new EffectRow { Kind = 7, TargetStep = Self },
+                    new EffectRow { Kind = 9, TargetStep = Self, Amount = 1 },
+                } },
+            // 에더
             new CardRow { File = "Ader_BloodShot", Id = "ader-blood-shot", Name = "혈탄 발사", Cost = 1, CoefficientPercent = 100,
                 Description = "공격력 ×1 피해" },
+            new CardRow { File = "Ader_Venom", Id = "ader-venom", Name = "맹독탄", Cost = 3,
+                Description = "적 방어력 ½, 받는 피해 ×2 (1턴)",
+                Steps = new[] { new StepRow { Choice = 0, Relation = 0, Range = 1 } },
+                Effects = new[] { Stat(0, 6, 0, 1, multiply: 50), Stat(0, 0, 0, 1, multiply: 200, role: 2) } },
+            new CardRow { File = "Ader_Serum", Id = "ader-serum", Name = "혈청 투여", Cost = 4, Ultimate = true,
+                Description = "아군 공격력 +40·방어력 +25, 주는 피해 ×1.5 (2턴), HP 400 회복",
+                Steps = new[] { new StepRow { Choice = 0, Relation = 1, Range = 1 } },
+                Effects = new[] { Stat(0, 5, 40, 2), Stat(0, 6, 25, 2), Stat(0, 0, 0, 2, multiply: 150, role: 1), Heal(0, 0, 400) } },
+            // 공용
+            new CardRow { File = "Common_SpRestore", Id = "common-sp-restore", Name = "SP 회복", Cost = 0,
+                Description = "SP 1 회복", Effects = new[] { new EffectRow { Kind = 8, Amount = 1 } } },
             new CardRow { File = "Common_SupportFire", Id = "common-support-fire", Name = "지원 사격", Cost = 2,
                 Description = "사거리 제한 없이 고정 피해 20",
                 Steps = new[] { new StepRow { Choice = 0, Relation = 0, Range = 0 } },
@@ -60,21 +108,41 @@ namespace ProjectS.Presentation.Editor
             new CardRow { File = "Common_ExtraSupport", Id = "common-extra-support", Name = "추가 지원", Cost = 2,
                 Description = "카드 2장 뽑기",
                 Effects = new[] { new EffectRow { Kind = 2, Amount = 2 } } },
+            new CardRow { File = "Common_Barrage", Id = "common-barrage", Name = "포격", Cost = 5,
+                Description = "3×3: 적 고정 100·공격력 ½, 아군 고정 50·방어력 ½ (1턴)",
+                Steps = new[] { new StepRow { Choice = 3, Relation = 3, Range = 0 } },
+                Effects = new[]
+                {
+                    new EffectRow { Kind = 10, TargetStep = 0, AreaSize = 3, Relation = 0, Amount = 100 },
+                    new EffectRow { Kind = 11, TargetStep = 0, AreaSize = 3, Relation = 0, Stat = 5, MultiplyPercent = 50, Turns = 1 },
+                    new EffectRow { Kind = 10, TargetStep = 0, AreaSize = 3, Relation = 1, Amount = 50 },
+                    new EffectRow { Kind = 11, TargetStep = 0, AreaSize = 3, Relation = 1, Stat = 6, MultiplyPercent = 50, Turns = 1 },
+                } },
+            // 랩터 (적 기술 — 목록 순서가 우선순위)
+            new CardRow { File = "Raptor_Charge", Id = "raptor-charge", Name = "돌진", Cost = 0,
+                Description = "자신 방어력 +10 (1턴) 후 공격력 ×2 피해. 2턴에 한 번",
+                Steps = new[] { new StepRow { Choice = 0, Relation = 0, Range = 1 } },
+                Effects = new[] { new EffectRow { Kind = 12, Turns = 2 }, Stat(Self, 6, 10, 1), Coefficient(200) } },
+            new CardRow { File = "Raptor_Strike", Id = "raptor-strike", Name = "내려 찍기", Cost = 0, CoefficientPercent = 100,
+                Description = "공격력 ×1 피해" },
         };
 
         private static readonly UnitRow[] Units =
         {
             new UnitRow { File = "Clare", Id = "clare", Name = "클레어", Hp = 1500, Atk = 40, Def = 45, Move = 7, Range = 4,
-                Passive = "frenzy", Color = new Color(0.95f, 0.45f, 0.4f), Cards = new[] { "Clare_SpinSlash" } },
+                Passive = "frenzy", Color = new Color(0.95f, 0.45f, 0.4f),
+                Cards = new[] { "Clare_SpinSlash", "Clare_DownStrike", "Clare_Slaughter" } },
             new UnitRow { File = "Lian", Id = "lian", Name = "리안", Hp = 2500, Atk = 25, Def = 60, Move = 4, Range = 3,
-                Passive = "indomitable", Color = new Color(0.45f, 0.6f, 0.95f), Cards = new[] { "Lian_Swing" } },
+                Passive = "indomitable", Color = new Color(0.45f, 0.6f, 0.95f),
+                Cards = new[] { "Lian_Swing", "Lian_ShieldUp", "Lian_KnightsWill" } },
             new UnitRow { File = "Ader", Id = "ader", Name = "에더", Hp = 1100, Atk = 35, Def = 30, Move = 5, Range = 5,
-                Passive = "acute-poison", Color = new Color(0.65f, 0.4f, 0.85f), Cards = new[] { "Ader_BloodShot" } },
+                Passive = "acute-poison", Color = new Color(0.65f, 0.4f, 0.85f),
+                Cards = new[] { "Ader_BloodShot", "Ader_Venom", "Ader_Serum" } },
             new UnitRow { File = "Raptor", Id = "raptor", Name = "랩터", Hp = 1200, Atk = 40, Def = 30, Move = 8, Range = 5,
-                Color = new Color(0.85f, 0.55f, 0.25f) },
+                Color = new Color(0.85f, 0.55f, 0.25f), Cards = new[] { "Raptor_Charge", "Raptor_Strike" } },
         };
 
-        private static readonly string[] CommonCards = { "Common_SupportFire", "Common_ExtraSupport" };
+        private static readonly string[] CommonCards = { "Common_SpRestore", "Common_SupportFire", "Common_ExtraSupport", "Common_Barrage" };
 
         [MenuItem("Project S/데이터/1스테이지 데이터 만들기 (없는 것만)")]
         private static void CreateMissing() => Generate(false);
@@ -86,6 +154,9 @@ namespace ProjectS.Presentation.Editor
                     "Assets/Data 의 1스테이지 에셋 값을 기획표 값으로 다시 채웁니다. 인스펙터에서 고친 값은 사라집니다.", "덮어쓰기", "취소"))
                 Generate(true);
         }
+
+        /// <summary>배치 모드용: Unity.exe -batchmode -quit -executeMethod ProjectS.Presentation.Editor.StageOneDataMenu.OverwriteBatch</summary>
+        public static void OverwriteBatch() => Generate(true);
 
         private static void Generate(bool overwrite)
         {
@@ -149,6 +220,7 @@ namespace ProjectS.Presentation.Editor
             so.FindProperty("damageCoefficientPercent").intValue = row.CoefficientPercent;
             so.FindProperty("copiesInDeck").intValue = row.Copies;
             so.FindProperty("description").stringValue = row.Description ?? "";
+            so.FindProperty("ultimate").boolValue = row.Ultimate;
             SetStrings(so, "tags", row.Tags);
 
             var steps = so.FindProperty("targetSteps");
@@ -172,6 +244,14 @@ namespace ProjectS.Presentation.Editor
                 e.FindPropertyRelative("amount").intValue = row.Effects[i].Amount;
                 e.FindPropertyRelative("targetStep").intValue = row.Effects[i].TargetStep;
                 e.FindPropertyRelative("secondStep").intValue = row.Effects[i].SecondStep;
+                e.FindPropertyRelative("ignoreDefense").boolValue = row.Effects[i].IgnoreDefense;
+                e.FindPropertyRelative("healBasis").intValue = row.Effects[i].HealBasis;
+                e.FindPropertyRelative("stat").intValue = row.Effects[i].Stat;
+                e.FindPropertyRelative("role").intValue = row.Effects[i].Role;
+                e.FindPropertyRelative("multiplyPercent").intValue = row.Effects[i].MultiplyPercent;
+                e.FindPropertyRelative("turns").intValue = row.Effects[i].Turns;
+                e.FindPropertyRelative("areaSize").intValue = row.Effects[i].AreaSize;
+                e.FindPropertyRelative("relation").intValue = row.Effects[i].Relation;
             }
 
             so.ApplyModifiedPropertiesWithoutUndo();

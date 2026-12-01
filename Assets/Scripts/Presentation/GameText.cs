@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectS.Core.Passives;
 
 namespace ProjectS.Presentation
 {
@@ -23,6 +24,13 @@ namespace ProjectS.Presentation
 
         public static string Passive(string id) => Passives.TryGetValue(id, out var name) ? name : id;
 
-        public static string Status(string id) => Statuses.TryGetValue(id, out var name) ? name : id;
+        /// <summary>카드가 거는 능력치 증감은 효과 내용("공격력 +70")으로, 재사용 대기 표식은 "재사용 대기"로 보인다.</summary>
+        public static string Status(string id, PassiveCatalog catalog = null)
+        {
+            if (Statuses.TryGetValue(id, out var name)) return name;
+            if (catalog != null && catalog.TryGetStatus(id, out var behavior) && behavior is StatModifierStatus modifier)
+                return modifier.IsMarker ? "재사용 대기" : modifier.ToString();
+            return id;
+        }
     }
 }

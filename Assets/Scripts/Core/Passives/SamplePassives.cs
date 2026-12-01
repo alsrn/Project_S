@@ -154,6 +154,7 @@ namespace ProjectS.Core.Passives
             public const int PercentPerStack = 3;
 
             public override string Id => StatusId;
+            public override bool IsDebuff => true;
 
             public override void ModifyStat(BattleState state, UnitId holder, StatusRecord status, StatQuery query,
                 StatModifiers mods)
@@ -175,6 +176,7 @@ namespace ProjectS.Core.Passives
             public static readonly Fixed DamagePerTurn = Fixed.FromInt(100);
 
             public override string Id => StatusId;
+            public override bool IsDebuff => true;
 
             public override void OnTurnStart(RuleContext ctx, UnitId holder, StatusRecord status, Team team, int turnNumber)
             {

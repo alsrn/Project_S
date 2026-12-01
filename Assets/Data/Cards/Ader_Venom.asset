@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70537efef1e14754ba5b2e8ba3dfe03d, type: 3}
+  m_Name: Ader_Venom
+  m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.CardDefinitionAsset
+  definitionId: ader-venom
+  displayName: "\uB9F9\uB3C5\uD0C4"
+  spCost: 3
+  damageCoefficientPercent: 100
+  targetSteps:
+  - choice: 0
+    relation: 0
+    range: 1
+    distance: 0
+    fromStep: -1
+  effects:
+  - kind: 6
+    amount: 0
+    targetStep: 0
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 6
+    role: 0
+    multiplyPercent: 50
+    turns: 1
+    areaSize: 3
+    relation: 0
+  - kind: 6
+    amount: 0
+    targetStep: 0
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 0
+    role: 2
+    multiplyPercent: 200
+    turns: 1
+    areaSize: 3
+    relation: 0
+  tags: []
+  copiesInDeck: 1
+  description: "\uC801 \uBC29\uC5B4\uB825 \xBD, \uBC1B\uB294 \uD53C\uD574 \xD72 (1\uD134)"
+  ultimate: 0
+  cutscene: {fileID: 0}
+  art: {fileID: 0}

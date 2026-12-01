@@ -66,23 +66,28 @@ namespace ProjectS.Core.Actions
             target.HasValue && target.Value.Kind == TargetKind.Unit ? target.Value.Unit : UnitId.None;
     }
 
-    /// <summary>계수 피해: 최종 공격력 × 계수 × 피해 증감 − 최종 방어력, 최소 0 (DamageFormula.Card). 벽은 방어력 0 [임시값].</summary>
+    /// <summary>
+    /// 계수 피해: 최종 공격력 × 계수 × 피해 증감 − 최종 방어력, 최소 0 (DamageFormula.Card). 벽은 방어력 0 [임시값].
+    /// IgnoreDefense 면 방어력을 빼지 않는다 (내려 찍기).
+    /// </summary>
     public sealed class CoefficientDamageEffect : DamageEffect
     {
         public Fixed Coefficient { get; }
+        public bool IgnoreDefense { get; }
 
-        public CoefficientDamageEffect(int targetStep, Fixed coefficient) : base(targetStep)
+        public CoefficientDamageEffect(int targetStep, Fixed coefficient, bool ignoreDefense = false) : base(targetStep)
         {
             Coefficient = coefficient;
+            IgnoreDefense = ignoreDefense;
         }
 
         public override bool NeedsCaster => true;
 
         public override Fixed Compute(BattleState state, PassiveCatalog passives, Team team, UnitId caster, TargetRef? target,
             System.Action<UnitId, string> onPassiveUsed = null) =>
-            DamageFormula.Card(state, passives, team, caster, TargetUnit(target), Coefficient, onPassiveUsed);
+            DamageFormula.Card(state, passives, team, caster, TargetUnit(target), Coefficient, onPassiveUsed, IgnoreDefense);
 
-        public override string ToString() => $"계수 피해 {Coefficient} → 단계 {TargetStep}";
+        public override string ToString() => $"계수 피해 {Coefficient}{(IgnoreDefense ? " (방어 무시)" : "")} → 단계 {TargetStep}";
     }
 
     /// <summary>고정 피해: 적힌 값 그대로 — 피해 증감·방어력 없음 (DamageFormula.FixedAmount). 시전자가 없어도 쓸 수 있다.</summary>

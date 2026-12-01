@@ -51,6 +51,9 @@ namespace ProjectS.Presentation.Battle
         public readonly List<UnitId> Party = new List<UnitId>();
         public readonly List<UnitId> Enemies = new List<UnitId>();
 
+        /// <summary>적 유닛의 기술 (적 정의의 카드 목록 = 기술, 목록 순서 = 우선순위).</summary>
+        public readonly Dictionary<UnitId, List<CardDefinition>> EnemySkills = new Dictionary<UnitId, List<CardDefinition>>();
+
         public string Label(UnitId id) => Labels.TryGetValue(id, out var label) ? label : id.ToString();
     }
 
@@ -71,7 +74,6 @@ namespace ProjectS.Presentation.Battle
             var built = new BuiltBattle
             {
                 Stage = stage,
-                Passives = SamplePassives.Catalog(),
                 Random = new SeededRandom(launch.Seed),
                 Rules = new BattleRules(NumberRules.Default, MovementRules.Default, CardCancelDestination.Hand,
                     new TurnRules(stage.SpMax, stage.HandSize)),
@@ -100,6 +102,7 @@ namespace ProjectS.Presentation.Battle
                 built.UnitAssets[id] = asset;
                 enemyIndex[asset] = enemyIndex.TryGetValue(asset, out int n) ? n + 1 : 1;
                 built.Labels[id] = enemyCount[asset] > 1 ? $"{asset.DisplayName} {enemyIndex[asset]}" : asset.DisplayName;
+                built.EnemySkills[id] = asset.Cards.Where(c => Register(built, c)).Select(c => built.Cards[c.DefinitionId]).ToList();
             }
 
             foreach (var key in launch.DiscoveredPassives) setup.MarkDiscovered(key);
@@ -122,6 +125,9 @@ namespace ProjectS.Presentation.Battle
             }
 
             foreach (var (cardId, owner) in deck) setup.AddCard(cardId, owner, CardZone.Deck);
+
+            // 패시브 카탈로그: 캐릭터 패시브 + 카드·적 기술이 거는 상태이상 (12.1)
+            built.Passives = new PassiveCatalog(SamplePassives.All(), built.Cards.Values.SelectMany(c => c.Skill.Statuses));
 
             setup.SetResource(ResourceKey.ForTeam(ResourceKind.Sp, Team.Player), 0);
             setup.SetTurn(Team.Player, 1);

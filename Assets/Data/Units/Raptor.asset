@@ -23,4 +23,6 @@ MonoBehaviour:
   color: {r: 0.85, g: 0.55, b: 0.25, a: 1}
   portrait: {fileID: 0}
   boardSprite: {fileID: 0}
-  cards: []
+  cards:
+  - {fileID: 11400000, guid: fe77ad738234dc34daffc1efdcc9e7f4, type: 2}
+  - {fileID: 11400000, guid: ab4b2eb2f5a2cda4b82accb24ea54255, type: 2}

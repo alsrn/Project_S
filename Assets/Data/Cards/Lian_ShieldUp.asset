@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70537efef1e14754ba5b2e8ba3dfe03d, type: 3}
+  m_Name: Lian_ShieldUp
+  m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.CardDefinitionAsset
+  definitionId: lian-shield-up
+  displayName: "\uBC29\uD328 \uD65C\uC131\uD654"
+  spCost: 2
+  damageCoefficientPercent: 100
+  targetSteps: []
+  effects:
+  - kind: 6
+    amount: 20
+    targetStep: -1
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 6
+    role: 0
+    multiplyPercent: 100
+    turns: 1
+    areaSize: 3
+    relation: 0
+  - kind: 5
+    amount: 20
+    targetStep: -1
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 2
+    stat: 5
+    role: 0
+    multiplyPercent: 100
+    turns: 1
+    areaSize: 3
+    relation: 0
+  tags: []
+  copiesInDeck: 1
+  description: "\uC790\uC2E0 \uBC29\uC5B4\uB825 +20 (1\uD134), \uD604\uC7AC HP 20%
+    \uD68C\uBCF5"
+  ultimate: 0
+  cutscene: {fileID: 0}
+  art: {fileID: 0}

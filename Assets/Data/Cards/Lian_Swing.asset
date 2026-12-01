@@ -21,5 +21,6 @@ MonoBehaviour:
   tags: []
   copiesInDeck: 1
   description: "\uACF5\uACA9\uB825 \xD71 \uD53C\uD574"
+  ultimate: 0
   cutscene: {fileID: 0}
   art: {fileID: 0}

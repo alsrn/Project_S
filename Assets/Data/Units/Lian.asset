@@ -26,3 +26,5 @@ MonoBehaviour:
   boardSprite: {fileID: 0}
   cards:
   - {fileID: 11400000, guid: 2caa1ad466fcf17418145b8a6358ab98, type: 2}
+  - {fileID: 11400000, guid: 6f0fb434a8a178446b4ef8748d62137f, type: 2}
+  - {fileID: 11400000, guid: 52f05b03d764db14f985910c92d0556c, type: 2}

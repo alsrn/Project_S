@@ -463,7 +463,7 @@ namespace ProjectS.Presentation.Battle
             else if (u.Team == Team.Enemy) sb.Append("<color=#8a8f99>패시브: ?</color>\n");
             if (detail.Statuses.Count > 0)
                 sb.Append("상태: " + string.Join(", ", detail.Statuses.Select(s =>
-                    $"{GameText.Status(s.StatusId)}{(s.Stacks > 1 ? $"×{s.Stacks}" : "")}({s.RemainingTurns}턴)")));
+                    $"{GameText.Status(s.StatusId, session.Manager.Passives)}{(s.Stacks > 1 ? $"×{s.Stacks}" : "")}({s.RemainingTurns}턴)")));
             return sb.ToString();
         }
 

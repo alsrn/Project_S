@@ -55,6 +55,21 @@ namespace ProjectS.Core.Rules
             return applied;
         }
 
+        /// <summary>
+        /// 회복. 기본 회복량에 수치 계산 단계(12.4 '회복', 주체 = 회복시키는 쪽, 대상 = 받는 쪽)를 거친 뒤 최대 HP 까지만 채운다.
+        /// 쓰러진 유닛은 회복하지 않는다. 실제로 회복한 양을 돌려준다. 회복 반응 지점은 아직 없다 (12.3).
+        /// </summary>
+        public static Fixed Heal(RuleContext ctx, UnitId target, Fixed amount, UnitId healer)
+        {
+            if (!ctx.State.Units.TryGet(target, out var unit) || unit.IsDefeated) return Fixed.Zero;
+            var final = Passives.StatCalculator.Calculate(ctx.State, ctx.Passives, ctx.ActingTeam,
+                new Passives.StatQuery(Passives.StatKind.Heal, healer.IsValid ? healer : target, target), amount, ctx.PassiveUsed);
+            var applied = Fixed.Min(final, unit.BaseStats.MaxHp - unit.Hp);
+            if (applied <= Fixed.Zero) return Fixed.Zero;
+            ctx.Emit(new UnitHpChanged(target, applied));
+            return applied;
+        }
+
         /// <summary>사망 확정 → 점유 해제 → 사망 반응 지점. 원인 행동이 파급 효과를 직접 알 필요가 없다 (설계서 11.1).</summary>
         internal static void Defeat(RuleContext ctx, UnitId unit, UnitId cause)
         {

@@ -20,5 +20,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d42e13dd1d6d91049abcb2bdc631639a, type: 2}
   unlockStage: 010000000100000001000000
   commonCards:
+  - {fileID: 11400000, guid: 9336b7f8c66b0b64d94349dd339282b2, type: 2}
   - {fileID: 11400000, guid: 23c7aee3afb02ae4c8070fcd59b38386, type: 2}
   - {fileID: 11400000, guid: 8d35f542b451bff45ae466153b956c62, type: 2}
+  - {fileID: 11400000, guid: f50701ec83dc0e74eb8f0ec4580e3ac9, type: 2}

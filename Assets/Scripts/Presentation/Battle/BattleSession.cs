@@ -17,6 +17,7 @@ namespace ProjectS.Presentation.Battle
     {
         private readonly Dictionary<string, CardActionDefinition> cardActions = new Dictionary<string, CardActionDefinition>();
         private readonly SimpleEnemyAI ai;
+        private readonly Dictionary<UnitId, List<SkillActionDefinition>> enemySkills = new Dictionary<UnitId, List<SkillActionDefinition>>();
         private int aiPlannedTurn = -1;
 
         public BuiltBattle Built { get; }
@@ -34,9 +35,14 @@ namespace ProjectS.Presentation.Battle
             foreach (var pair in built.Cards)
                 cardActions[pair.Key] = new CardActionDefinition(pair.Value, built.Rules, Manager.Passives);
 
-            // TODO(B-2): 적 정의의 기술(내려 찍기·돌진)과 랩터 AI 로 바꾼다. 지금은 기본 공격(공격력 ×1)만 쓴다.
-            ai = new SimpleEnemyAI(new SkillActionDefinition("내려 찍기", SkillDefinition.BasicAttack(Fixed.FromPercent(100)),
-                built.Rules, Manager.Passives), built.Rules);
+            // 적 기술: 적 정의의 카드 목록을 우선순위대로. 기술이 없는 적은 기본 공격(공격력 ×1)을 쓴다.
+            var fallback = new SkillActionDefinition("공격", SkillDefinition.BasicAttack(Fixed.FromPercent(100)), built.Rules, Manager.Passives);
+            foreach (var pair in built.EnemySkills)
+                enemySkills[pair.Key] = pair.Value.Count == 0
+                    ? new List<SkillActionDefinition> { fallback }
+                    : pair.Value.Select(c => new SkillActionDefinition(c.Name, c.Skill, built.Rules, Manager.Passives)).ToList();
+            ai = new SimpleEnemyAI(unit => enemySkills.TryGetValue(unit, out var list) ? list : new List<SkillActionDefinition> { fallback },
+                built.Rules);
         }
 
         /// <summary>첫 플레이어 턴 시작: SP 채움·드로우·턴 시작 반응을 평소의 턴 시작 행동으로 처리한다 (7.2).</summary>

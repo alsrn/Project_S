@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70537efef1e14754ba5b2e8ba3dfe03d, type: 3}
+  m_Name: Raptor_Strike
+  m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.CardDefinitionAsset
+  definitionId: raptor-strike
+  displayName: "\uB0B4\uB824 \uCC0D\uAE30"
+  spCost: 0
+  damageCoefficientPercent: 100
+  targetSteps: []
+  effects: []
+  tags: []
+  copiesInDeck: 1
+  description: "\uACF5\uACA9\uB825 \xD71 \uD53C\uD574"
+  ultimate: 0
+  cutscene: {fileID: 0}
+  art: {fileID: 0}

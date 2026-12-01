@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ProjectS.Core.Rules;
@@ -11,17 +12,26 @@ namespace ProjectS.Core.Actions
     /// 판단은 적 진영의 예상 장부만 보고 한다 (6.1, 6.3, CLAUDE.md 절대 규칙 7). 요청은 플레이어와 같은 파이프라인으로 제출한다 (7.1).
     /// 한 턴의 순서:
     ///   1. 배치 순서대로, 공격 범위 안에 플레이어 유닛이 없는 적은 가장 가까운 플레이어 유닛 쪽으로 이동한다 (연속된 적 이동 → 재생 묶음, 7.3).
-    ///   2. 배치 순서대로, 공격 범위 안의 플레이어 유닛 중 HP 가 가장 낮은 하나를 공격한다.
+    ///   2. 배치 순서대로, 그 적의 기술을 우선순위대로 보며 지금 쓸 수 있는 첫 기술로 범위 안의 플레이어 유닛 중 HP 가 가장 낮은 하나를 공격한다
+    ///      (랩터: 돌진 → 재사용 대기 중이면 내려 찍기, CLAUDE.md 「v3 반영 전 변경」).
     ///   3. 턴 종료.
+    /// 다가가기 판단은 첫 번째 기술(우선순위가 가장 높은 기술)의 사거리로 한다.
     /// </summary>
     public sealed class SimpleEnemyAI
     {
-        private readonly SkillActionDefinition attack;
+        private readonly Func<UnitId, IReadOnlyList<SkillActionDefinition>> skillsOf;
         private readonly MoveActionDefinition move;
 
+        /// <summary>모든 적이 같은 기술 하나를 쓴다.</summary>
         public SimpleEnemyAI(SkillActionDefinition attack, BattleRules rules = null)
+            : this(_ => new[] { attack }, rules)
         {
-            this.attack = attack;
+        }
+
+        /// <param name="skillsOf">적 유닛의 기술, 우선순위 순서 (높은 것부터).</param>
+        public SimpleEnemyAI(Func<UnitId, IReadOnlyList<SkillActionDefinition>> skillsOf, BattleRules rules = null)
+        {
+            this.skillsOf = skillsOf;
             move = new MoveActionDefinition(rules);
         }
 
@@ -34,7 +44,7 @@ namespace ProjectS.Core.Actions
             foreach (var enemy in enemies)
             {
                 var projected = manager.Project(Team.Enemy);
-                if (!IsActive(projected, enemy) || TargetsInRange(projected, enemy).Any()) continue;
+                if (!IsActive(projected, enemy) || Skills(enemy).Any(s => TargetsInRange(projected, enemy, s).Any())) continue;
 
                 var path = PlanApproach(projected, enemy);
                 if (path == null) continue;
@@ -46,10 +56,16 @@ namespace ProjectS.Core.Actions
             {
                 var projected = manager.Project(Team.Enemy);
                 if (!IsActive(projected, enemy)) continue;
-                var target = TargetsInRange(projected, enemy).FirstOrDefault();
-                if (!target.IsValid) continue;
-                if (manager.Submit(SkillActionDefinition.Request(attack, enemy, Team.Enemy, new[] { TargetRef.ForUnit(target) })).Accepted)
-                    submitted++;
+                foreach (var skill in Skills(enemy))
+                {
+                    var target = TargetsInRange(projected, enemy, skill).FirstOrDefault();
+                    if (!target.IsValid) continue;
+                    if (manager.Submit(SkillActionDefinition.Request(skill, enemy, Team.Enemy, new[] { TargetRef.ForUnit(target) })).Accepted)
+                    {
+                        submitted++;
+                        break;
+                    }
+                }
             }
 
             manager.EndTurn(Team.Enemy);
@@ -59,12 +75,18 @@ namespace ProjectS.Core.Actions
         private static bool IsActive(ProjectedState projected, UnitId enemy) =>
             projected.State.Units.TryGet(enemy, out var u) && !u.IsDefeated && projected.State.Grid.IsOnGrid(enemy);
 
-        /// <summary>공격 범위 안의 플레이어 유닛. HP 낮은 순, 같으면 배치 순서.</summary>
-        private IEnumerable<UnitId> TargetsInRange(ProjectedState projected, UnitId enemy) =>
+        private IReadOnlyList<SkillActionDefinition> Skills(UnitId enemy) =>
+            skillsOf(enemy) ?? Array.Empty<SkillActionDefinition>();
+
+        /// <summary>
+        /// 그 기술로 지금 칠 수 있는 플레이어 유닛 (사거리·재사용 대기 등 판정 전부). HP 낮은 순, 같으면 배치 순서.
+        /// 다가갈지는 '쓸 수 있는 기술이 하나라도 닿는지'로 정한다 — 재사용 대기가 없는 기본 기술을 두는 것이 전제다.
+        /// </summary>
+        private static IEnumerable<UnitId> TargetsInRange(ProjectedState projected, UnitId enemy, SkillActionDefinition skill) =>
             projected.State.Units.InDeployOrder(Team.Player)
                 .Where(p => !p.IsDefeated)
                 .Where(p => ActionValidator.Validate(projected,
-                    SkillActionDefinition.Request(attack, enemy, Team.Enemy, new[] { TargetRef.ForUnit(p.Id) })).IsOk)
+                    SkillActionDefinition.Request(skill, enemy, Team.Enemy, new[] { TargetRef.ForUnit(p.Id) })).IsOk)
                 .OrderBy(p => p.Hp.Raw)
                 .Select(p => p.Id);
 

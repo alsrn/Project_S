@@ -73,6 +73,19 @@ namespace ProjectS.Core.Rules
             if (available > 0) ctx.Emit(new ResourceChanged(key, -available, 0));
         }
 
+        /// <summary>
+        /// 자원 회복 (SP 회복·이동 예산 추가 등). cap 이 있으면 현재량이 cap 을 넘지 않게 한다. 실제로 늘어난 양을 돌려준다.
+        /// 음수 비용 대신 쓰는 '자원 회복' 효과의 절차다 (CLAUDE.md 「v3 반영 전 변경」).
+        /// </summary>
+        public static int Gain(RuleContext ctx, ResourceKey key, int amount, int? cap = null)
+        {
+            if (amount <= 0 || !ctx.State.Resources.Has(key)) return 0;
+            int current = ctx.State.Resources.Get(key).Current;
+            int gained = cap.HasValue ? System.Math.Min(amount, System.Math.Max(0, cap.Value - current)) : amount;
+            if (gained > 0) ctx.Emit(new ResourceChanged(key, gained, 0));
+            return gained;
+        }
+
         // ---------------- 문 2 ----------------
 
         internal static bool WriteChange(BattleState state, ResourceChanged change, out string mismatch)

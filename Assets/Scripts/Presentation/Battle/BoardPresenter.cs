@@ -60,7 +60,7 @@ namespace ProjectS.Presentation.Battle
             var numbers = built.Rules.Numbers;
 
             if (action.Definition is CardActionDefinition card &&
-                built.CardAssets.TryGetValue(card.Card.Id, out var asset) && asset.Cutscene != null)
+                built.CardAssets.TryGetValue(card.Card.Id, out var asset) && (asset.IsUltimate || asset.Cutscene != null))
                 p.Steps.Add(new Step
                 {
                     Duration = CutsceneSeconds,
@@ -142,7 +142,7 @@ namespace ProjectS.Presentation.Battle
                     p.Steps.Add(new Step
                     {
                         Duration = 0.12f,
-                        Start = () => fx.Float(view.WorldPosition, GameText.Status(status.StatusId), new Color(0.85f, 0.6f, 1f)),
+                        Start = () => fx.Float(view.WorldPosition, GameText.Status(status.StatusId, built.Passives), new Color(0.85f, 0.6f, 1f)),
                     });
                     break;
                 }

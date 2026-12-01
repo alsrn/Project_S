@@ -113,6 +113,9 @@ namespace ProjectS.Core.Actions
         public static SkillDefinition BasicAttack(Fixed coefficient) =>
             new SkillDefinition(new[] { TargetStep.EnemyOrWallInAttackArea() }, new SkillEffect[] { new CoefficientDamageEffect(0, coefficient) });
 
+        /// <summary>이 스킬의 효과가 거는 상태이상 정의. 전투 초기화가 패시브 카탈로그에 등록한다.</summary>
+        public IEnumerable<StatusBehavior> Statuses => Effects.OfType<IStatusSource>().SelectMany(e => e.Statuses);
+
         public bool NeedsCaster =>
             Steps.Any(s => s.Range == RangeBasis.CasterAttackArea || s.Relation == TeamRelation.Self) ||
             Effects.Any(e => e.NeedsCaster);
