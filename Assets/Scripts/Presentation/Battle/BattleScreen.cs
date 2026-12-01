@@ -595,6 +595,7 @@ namespace ProjectS.Presentation.Battle
             foreach (var view in board.Units)
             {
                 view.SetSelected(view.Id == selected);
+                view.SetStacks(session.Display.Detail(Team.Player, view.Id)?.StackGauges);
                 hud.SetUnitLabel(view.Id, built.Label(view.Id), view.LabelAnchor, view.gameObject.activeSelf,
                     view.Team == Team.Player ? new Color(0.8f, 0.9f, 1f) : new Color(1f, 0.8f, 0.75f));
             }
@@ -682,7 +683,10 @@ namespace ProjectS.Presentation.Battle
                 FaceSize = asset != null ? asset.PortraitFaceSize : 0.1f,
                 PassiveUnknown = !ally && detail.PassiveIds.Count == 0,
             };
-            panel.Passives.AddRange(detail.PassiveIds.Select(GameText.Passive));
+            panel.Passives.AddRange(detail.PassiveIds.Select(p => (GameText.Passive(p), GameText.PassiveDescription(p))));
+            foreach (var g in detail.StackGauges)
+                panel.Stacks.Add((g.FromPassive ? GameText.Passive(g.Id) : GameText.Status(g.Id, session.Manager.Passives), g.Stacks, g.Max,
+                    GameText.StackColor(g.Id)));
             foreach (var s in detail.Statuses)
                 panel.Statuses.Add((GameText.Status(s.StatusId, session.Manager.Passives), StatusKind(s.StatusId), s.RemainingTurns, s.Stacks));
             return panel;

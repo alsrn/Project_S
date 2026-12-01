@@ -108,6 +108,29 @@ namespace ProjectS.Core.Display
         /// <summary>그 진영이 아는 패시브만 (발견하지 않은 적 패시브는 없다, 6.3).</summary>
         public IReadOnlyList<string> PassiveIds { get; internal set; }
         public IReadOnlyList<StatusRecord> Statuses { get; internal set; }
+
+        /// <summary>스택형 효과의 스택 막대 값 (패시브 먼저, 그다음 상태이상).</summary>
+        public IReadOnlyList<StackGauge> StackGauges { get; internal set; }
+    }
+
+    /// <summary>스택형 효과 하나의 지금 스택 / 최대 스택 (화면의 가로 스택 막대).</summary>
+    public readonly struct StackGauge
+    {
+        /// <summary>패시브 ID 또는 상태이상 ID</summary>
+        public readonly string Id;
+        public readonly bool FromPassive;
+        public readonly int Stacks;
+        public readonly int Max;
+
+        public StackGauge(string id, bool fromPassive, int stacks, int max)
+        {
+            Id = id;
+            FromPassive = fromPassive;
+            Stacks = stacks;
+            Max = max;
+        }
+
+        public override string ToString() => $"{Id}:{Stacks}/{Max}";
     }
 
     /// <summary>한 시점에 한 진영이 볼 수 있는 표시 값 전체. 한 프레임에 한 번 받아서 여러 곳에 그린다.</summary>
@@ -227,7 +250,22 @@ namespace ProjectS.Core.Display
                 MoveCountLeft = ResourceSystem.Available(state, ResourceKey.ForUnit(ResourceKind.MoveCount, unit)),
                 PassiveIds = u.PassiveIds.ToList(),
                 Statuses = u.Statuses.ToList(),
+                StackGauges = StackGauges(state, passives, u),
             };
+        }
+
+        /// <summary>스택형 패시브(이 진영이 아는 것만)와 스택형 상태이상의 지금 스택 / 최대 스택. 패시브 먼저, 그다음 상태이상.</summary>
+        private static List<StackGauge> StackGauges(BattleState state, PassiveCatalog passives, UnitRecord u)
+        {
+            var gauges = new List<StackGauge>();
+            if (passives == null) return gauges;
+            foreach (var id in u.PassiveIds)
+                if (passives.TryGet(id, out var p) && p.TryGetStackGauge(state, u.Id, out int stacks, out int max) && max > 0)
+                    gauges.Add(new StackGauge(id, true, stacks, max));
+            foreach (var s in u.Statuses)
+                if (passives.TryGetStatus(s.StatusId, out var b) && b.MaxStacks > 0)
+                    gauges.Add(new StackGauge(s.StatusId, false, s.Stacks, b.MaxStacks));
+            return gauges;
         }
 
         /// <summary>현재 값의 출처. 바꿀 곳은 여기 하나다 (4.4 재검토 조건).</summary>

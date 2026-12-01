@@ -1,3 +1,4 @@
+using ProjectS.Core.Display;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -373,6 +374,28 @@ namespace ProjectS.Core.Tests
             CollectionAssert.AreEqual(new[] { FrenzyPassive.PassiveId }, manager.Observe(Team.Enemy).State.Units.Get(d.Enemy).PassiveIds,
                 "적 진영은 자기 패시브를 안다");
             CollectionAssert.AreEqual(new[] { FrenzyPassive.PassiveId }, d.State.Units.Get(d.Enemy).PassiveIds, "원본은 그대로");
+        }
+
+        /// <summary>스택 막대 값 (표시 창구 UnitDetail.StackGauges): 광분은 늘 0~5, 급성 중독 스택은 붙어 있을 때만. 모르는 적 패시브는 안 보인다.</summary>
+        [Test]
+        public void Detail_StackGauges_FrenzyAndPoisonStacks()
+        {
+            var setup = new BattleSetup(4, 4);
+            var ally = setup.AddUnit("clare", Team.Player, Stats(), new GridCoord(0, 0), new[] { FrenzyPassive.PassiveId });
+            var enemy = setup.AddUnit("raptor", Team.Enemy, Stats(), new GridCoord(1, 0), new[] { FrenzyPassive.PassiveId });
+            var state = setup.Build();
+            state.Units.Get(enemy).MutableStatuses.Add(new StatusRecord(AcuteToxinPassive.StackStatus.StatusId, ally, 2, stacks: 3));
+            var manager = new ActionManager(state, new SeededRandom(1), Catalog);
+            var display = new BattleDisplay(manager);
+
+            var mine = display.Detail(Team.Player, ally).StackGauges;
+            Assert.AreEqual(1, mine.Count);
+            Assert.AreEqual((FrenzyPassive.PassiveId, true, 0, FrenzyPassive.MaxStacks), (mine[0].Id, mine[0].FromPassive, mine[0].Stacks, mine[0].Max));
+
+            var theirs = display.Detail(Team.Player, enemy).StackGauges;
+            Assert.AreEqual(1, theirs.Count, "발견하지 않은 적 광분은 막대가 없다");
+            Assert.AreEqual((AcuteToxinPassive.StackStatus.StatusId, false, 3, AcuteToxinPassive.MaxStacks),
+                (theirs[0].Id, theirs[0].FromPassive, theirs[0].Stacks, theirs[0].Max));
         }
 
         [Test]

@@ -72,6 +72,17 @@ namespace ProjectS.Core.Passives
         /// <summary>PassiveCatalog 와 UnitRecord.PassiveIds 에서 쓰는 ID.</summary>
         public abstract string Id { get; }
 
+        /// <summary>
+        /// 스택형 패시브면 지금 스택과 최대 스택 (화면의 스택 막대, 표시용). 기본은 스택형 아님.
+        /// 관측 장부를 받는다 — 발견하지 않은 패시브는 표시 창구가 묻지 않는다.
+        /// </summary>
+        public virtual bool TryGetStackGauge(BattleState state, UnitId owner, out int stacks, out int max)
+        {
+            stacks = 0;
+            max = 0;
+            return false;
+        }
+
         /// <summary>이 패시브가 다른 유닛에게 붙이는 상태이상. 카탈로그가 함께 등록한다.</summary>
         public virtual IEnumerable<StatusBehavior> Statuses => Array.Empty<StatusBehavior>();
 

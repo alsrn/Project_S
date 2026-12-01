@@ -63,14 +63,17 @@ namespace ProjectS.Presentation.Battle
         public bool Standing;
         public Vector2 Face;
         public float FaceSize = 0.1f;
-        public readonly List<string> Passives = new List<string>();
+        /// <summary>(이름, 설명)</summary>
+        public readonly List<(string name, string description)> Passives = new List<(string, string)>();
+        /// <summary>스택 막대 (이름, 지금, 최대, 색)</summary>
+        public readonly List<(string name, int stacks, int max, Color color)> Stacks = new List<(string, int, int, Color)>();
         public bool PassiveUnknown;
         /// <summary>(이름, 종류 attack/defense/move/debuff, 남은 턴, 스택)</summary>
         public readonly List<(string name, string kind, int turns, int stacks)> Statuses = new List<(string, string, int, int)>();
 
         public string Signature =>
             $"{Name}|{Ally}|{Hp}|{ProjectedHp}|{MaxHp}|{Attack}|{Defense}|{Move}|{(Portrait != null ? Portrait.GetInstanceID() : 0)}|" +
-            $"{string.Join(",", Passives)}|{PassiveUnknown}|{string.Join(",", Statuses)}";
+            $"{string.Join(",", Passives)}|{PassiveUnknown}|{string.Join(",", Statuses)}|{string.Join(",", Stacks)}";
     }
 
     /// <summary>
@@ -240,7 +243,9 @@ namespace ProjectS.Presentation.Battle
                 .PlaceAt(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520, 360));
             UiKit.Label(box, "메뉴\n<size=20><color=#a0a6b0>설정 (준비 중)</color></size>", 34, TextAnchor.UpperCenter)
                 .rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20, 100), new Vector2(-20, -30));
-            var exit = UiKit.Button(box, "스테이지 나가기", () => ExitClicked?.Invoke(), 24);
+            var exit = UiKit.Button(box, "스테이지 나가기", () =>
+                ConfirmDialog.Show("스테이지를 나가시겠습니까?\n<size=20><color=#a0a6b0>이번 전투의 진행은 저장되지 않습니다.</color></size>", "나가기",
+                    () => ExitClicked?.Invoke()), 24);
             ((RectTransform)exit.transform).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(280, 64));
             exit.image.color = new Color(0.45f, 0.2f, 0.2f);
             var close = UiKit.Button(box, "닫기", () => ShowMenu(false), 24);
@@ -339,18 +344,18 @@ namespace ProjectS.Presentation.Battle
             Stat(skin.statDefense, "방", info.Defense.ToString(), 1);
             Stat(skin.statMove, "이", info.Move, 2);
 
-            // 패시브 칸 (chr_info 오른쪽 흰 칸 자리)
+            // 패시브 칸 (chr_info 오른쪽 흰 칸 자리): 패시브 이름, 가리키면 설명
             var passive = UiKit.Panel("Passive", infoGroup, new Color(1f, 1f, 1f, skin.battleUnitPanel != null ? 0.01f : 0.85f));
             UiKit.At(passive.rectTransform, 300, 945, 42, 42);
-            string passiveText = info.Passives.Count > 0 ? "<b>패시브</b>\n" + string.Join("\n", info.Passives)
-                : info.PassiveUnknown ? "<b>패시브</b>\n? (아직 모름)" : "<b>패시브</b>\n없음";
-            if (info.Passives.Count > 0 || info.PassiveUnknown)
-            {
-                var mark = UiKit.Label(passive.transform, info.Passives.Count > 0 ? "P" : "?", 20, TextAnchor.MiddleCenter, new Color(0.15f, 0.15f, 0.18f));
-                mark.fontStyle = FontStyle.Bold;
-                mark.rectTransform.Fill();
-            }
-            passive.gameObject.AddComponent<HoverRelay>().Hovered += on => Tip(passive.rectTransform, passiveText, on);
+            string passiveName = info.Passives.Count > 0 ? info.Passives[0].name + (info.Passives.Count > 1 ? $" +{info.Passives.Count - 1}" : "")
+                : info.PassiveUnknown ? "?" : "-";
+            var mark = UiKit.Label(passive.transform, passiveName, passiveName.Length > 2 ? 11 : 14, TextAnchor.MiddleCenter, new Color(0.15f, 0.15f, 0.18f));
+            mark.fontStyle = FontStyle.Bold;
+            mark.lineSpacing = 0.9f;
+            mark.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(1, 1), new Vector2(-1, -1));
+            string passiveText = info.Passives.Count > 0 ? string.Join("\n\n", info.Passives.Select(p => $"<b>{p.name}</b>\n{p.description}"))
+                : info.PassiveUnknown ? "<b>패시브</b>\n아직 알 수 없습니다. 발동하면 알게 됩니다." : "<b>패시브</b>\n없음";
+            passive.gameObject.AddComponent<HoverRelay>().Hovered += on => Tip(passive.rectTransform, passiveText, on, 340);
 
             // 이름 + HP 줄 (밝은 칸 = 지금 HP, 노란 칸 = 예약된 행동 뒤 줄어들 몫)
             var bar = UiKit.Panel("HpBar", infoGroup, new Color(0.06f, 0.08f, 0.1f, 0.95f));
@@ -373,7 +378,29 @@ namespace ProjectS.Presentation.Battle
             hp.rectTransform.Place(Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-8, 0));
             hp.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
 
+            // 스택 막대: HP 줄 바로 아래, 효과마다 한 줄 (가리키면 이름·스택)
+            float y = 1018;
+            foreach (var (stackName, stacks, maxStacks, color) in info.Stacks)
+            {
+                var row = UiKit.Rect("Stacks", infoGroup);
+                UiKit.At(row, 64, y, 288, 7);
+                float width = (288f - 3f * (maxStacks - 1)) / maxStacks;
+                for (int i = 0; i < maxStacks; i++)
+                {
+                    var pip = UiKit.Panel("Pip", row, i < stacks ? color : new Color(0.06f, 0.07f, 0.09f, 0.95f));
+                    pip.raycastTarget = false;
+                    UiKit.At(pip.rectTransform, i * (width + 3f), 0, width, 7);
+                }
+
+                var hit = UiKit.Panel("Hover", row, Color.clear);
+                hit.rectTransform.Fill();
+                string text = $"<b>{stackName}</b>  {stacks} / {maxStacks}";
+                hit.gameObject.AddComponent<HoverRelay>().Hovered += on => Tip(row, text, on);
+                y += 10;
+            }
+
             // 상태 아이콘 (가리키면 이름·남은 턴)
+            float statusTop = Mathf.Max(1024, y + 3);
             for (int i = 0; i < info.Statuses.Count; i++)
             {
                 var (statusName, kind, turns, stacks) = info.Statuses[i];
@@ -381,7 +408,7 @@ namespace ProjectS.Presentation.Battle
                 var icon = UiKit.Panel("Status", infoGroup, sprite != null ? Color.white : kind == "debuff" ? new Color(0.6f, 0.25f, 0.6f) : new Color(0.3f, 0.6f, 0.9f));
                 icon.sprite = sprite;
                 icon.preserveAspect = true;
-                UiKit.At(icon.rectTransform, 64 + i * 27, 1024, 24, 24);
+                UiKit.At(icon.rectTransform, 64 + i * 27, statusTop, 24, 24);
                 if (kind == "debuff")
                 {
                     var letter = UiKit.Label(icon.transform, statusName.Length > 0 ? statusName.Substring(0, 1) : "?", 13, TextAnchor.MiddleCenter);
@@ -408,7 +435,7 @@ namespace ProjectS.Presentation.Battle
         }
 
         /// <summary>작은 설명 창 (passive_popup): target 바로 위에.</summary>
-        private void Tip(RectTransform target, string text, bool show)
+        private void Tip(RectTransform target, string text, bool show, float width = 240)
         {
             HideTip();
             if (!show || target == null) return;
@@ -416,7 +443,7 @@ namespace ProjectS.Presentation.Battle
             box.raycastTarget = false;
             tip = box.gameObject;
             var label = UiKit.Label(box.transform, text, 16, TextAnchor.MiddleLeft);
-            box.rectTransform.sizeDelta = new Vector2(240, 60);
+            box.rectTransform.sizeDelta = new Vector2(width, 60);
             label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 6), new Vector2(-14, -6));
             float height = Mathf.Max(60f, label.preferredHeight + 18f);
 
@@ -425,7 +452,7 @@ namespace ProjectS.Presentation.Battle
             Vector2 topLeft = root.InverseTransformPoint(corners[1]);
             box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             box.rectTransform.pivot = new Vector2(0f, 0f);
-            box.rectTransform.sizeDelta = new Vector2(240, height);
+            box.rectTransform.sizeDelta = new Vector2(width, height);
             box.rectTransform.anchoredPosition = topLeft + new Vector2(0, 8);
         }
 

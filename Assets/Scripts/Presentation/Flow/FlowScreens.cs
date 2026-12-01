@@ -186,7 +186,17 @@ namespace ProjectS.Presentation.Flow
             var keyboard = Keyboard.current;
             if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame) return;
             if (EscapeBlocked != null && EscapeBlocked()) return;
-            ToTitle?.Invoke();
+            AskToTitle();
+        }
+
+        private ConfirmDialog dialog;
+
+        /// <summary>타이틀로 나가기 전에 확인 창 (Esc·뒤로 화살표 모두).</summary>
+        private void AskToTitle()
+        {
+            if (dialog != null || ConfirmDialog.LastClosedFrame == Time.frameCount) return;
+            dialog = ConfirmDialog.Show("타이틀로 돌아가시겠습니까?", "타이틀로", () => ToTitle?.Invoke());
+            dialog.Closed += () => dialog = null;
         }
 
         public static StageSelectScreen Create(GameCatalogAsset catalog, SaveStore save, int selected)
@@ -197,7 +207,7 @@ namespace ProjectS.Presentation.Flow
             UiKit.Panel("Background", root, new Color(0.08f, 0.09f, 0.1f)).Skin(s.stageSelectBackground).rectTransform.Fill();
             if (s.stageSelectFog != null) At(UiKit.Picture(root, s.stageSelectFog, Color.clear).rectTransform, 0, 0, s.stageSelectFog.rect.width, 1080);
 
-            BackHeader(root, "STAGE SELECT", 64, 56, () => screen.ToTitle?.Invoke(), 40);
+            BackHeader(root, "STAGE SELECT", 64, 56, screen.AskToTitle, 40);
 
             // 왼쪽: 스테이지 목록
             float y = 148;

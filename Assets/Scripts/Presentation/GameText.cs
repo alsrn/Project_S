@@ -24,6 +24,24 @@ namespace ProjectS.Presentation
 
         public static string Passive(string id) => Passives.TryGetValue(id, out var name) ? name : id;
 
+        /// <summary>패시브 설명 (CLAUDE.md 패시브 초안 — 값은 임시값).</summary>
+        private static readonly Dictionary<string, string> PassiveDescriptions = new Dictionary<string, string>
+        {
+            ["frenzy"] = "자신의 카드로 적을 공격할 때마다 공격력 +10 (최대 5중첩). 5중첩이면 방어력 +10.\n자기 턴에 공격하지 않으면 중첩이 사라진다.",
+            ["indomitable"] = "HP 75% 이하에서 방어력 +5, HP 가 줄수록 늘어 25% 이하에서 +30.",
+            ["acute-poison"] = "피해를 줄 때 대상에 중독 1스택 (받는 피해 +3%/스택, 최대 5, 2턴).\n5스택이면 급성 중독: 대상 턴 시작마다 고정 피해 100, 5번.",
+        };
+
+        public static string PassiveDescription(string id) => PassiveDescriptions.TryGetValue(id, out var text) ? text : "";
+
+        /// <summary>스택 막대 색 (효과마다). 모르는 효과는 노랑.</summary>
+        public static UnityEngine.Color StackColor(string id) => id switch
+        {
+            "frenzy" => new UnityEngine.Color(1f, 0.55f, 0.2f),
+            "acute-poison.stack" => new UnityEngine.Color(0.72f, 0.35f, 1f),
+            _ => new UnityEngine.Color(0.95f, 0.8f, 0.25f),
+        };
+
         // 스테이지 목표 문구 (스테이지 선택·전투·결산이 같은 문구를 쓴다). 1스테이지 규칙: 적 전멸 승리, 턴 제한·아군 전멸 패배.
         public const string ObjectiveEnemies = "적을 모두 처치하십시오";
         public const string ObjectiveSurvive = "아군이 전멸하지 않게 하십시오";

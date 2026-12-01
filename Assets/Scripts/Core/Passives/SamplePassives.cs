@@ -42,6 +42,13 @@ namespace ProjectS.Core.Passives
 
         public static int Stacks(BattleState state, UnitId owner) => (int)NumberSlot(state, owner, StacksKey).FloorToLong();
 
+        public override bool TryGetStackGauge(BattleState state, UnitId owner, out int stacks, out int max)
+        {
+            stacks = Stacks(state, owner);
+            max = MaxStacks;
+            return true;
+        }
+
         public override void AfterAction(RuleContext ctx, UnitId owner, ActionEvent action)
         {
             if (action.Actor != owner || !action.HasTag(CardTag) || !action.TargetsEnemyOf(ctx.State, action.Team)) return;
@@ -154,6 +161,7 @@ namespace ProjectS.Core.Passives
             public const int PercentPerStack = 3;
 
             public override string Id => StatusId;
+            public override int MaxStacks => AcuteToxinPassive.MaxStacks;
             public override bool IsDebuff => true;
 
             public override void ModifyStat(BattleState state, UnitId holder, StatusRecord status, StatQuery query,

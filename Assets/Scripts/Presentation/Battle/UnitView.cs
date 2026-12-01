@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ProjectS.Core;
 using ProjectS.Core.Display;
 using ProjectS.Presentation.Definitions;
@@ -30,6 +31,11 @@ namespace ProjectS.Presentation.Battle
         private SpriteRenderer barProjected;
         private SpriteRenderer barCurrent;
         private SortingGroup sorting;
+        private readonly List<SpriteRenderer> pips = new List<SpriteRenderer>();
+        private string stackSignature;
+
+        /// <summary>스택 막대: HP 바 아래, 줄마다 효과 하나 (최대 2줄).</summary>
+        private const float PipTop = -0.535f, PipRowStep = 0.09f, PipHeight = 0.065f, PipGap = 0.03f;
         private Color baseColor;
         private Color flashColor;
         private float flash;
@@ -127,6 +133,36 @@ namespace ProjectS.Presentation.Battle
         {
             bar.transform.localScale = new Vector3(BarWidth * fraction, 0.1f, 1f);
             bar.transform.localPosition = new Vector3(-BarWidth * (1f - fraction) / 2f, -0.42f, 0f);
+        }
+
+        /// <summary>
+        /// 스택형 효과의 가로 막대 (SP 막대의 가로판): HP 바 아래에 효과마다 한 줄, 칸 수 = 최대 스택, 찬 칸 = 지금 스택.
+        /// 색은 효과마다 (GameText.StackColor). 값이 바뀔 때만 다시 그린다.
+        /// </summary>
+        public void SetStacks(IReadOnlyList<StackGauge> gauges)
+        {
+            string signature = gauges == null ? "" : string.Join(",", gauges);
+            if (signature == stackSignature) return;
+            stackSignature = signature;
+            int used = 0;
+            if (gauges != null)
+                for (int row = 0; row < gauges.Count && row < 2; row++)
+                {
+                    var g = gauges[row];
+                    float width = (BarWidth - PipGap * (g.Max - 1)) / g.Max;
+                    var color = GameText.StackColor(g.Id);
+                    for (int i = 0; i < g.Max; i++)
+                    {
+                        if (used == pips.Count) pips.Add(RuntimeSprites.Renderer("StackPip", transform, RuntimeSprites.Square, Color.white, 15, Vector3.zero));
+                        var pip = pips[used++];
+                        pip.enabled = true;
+                        pip.color = i < g.Stacks ? color : new Color(0.05f, 0.06f, 0.08f, 0.85f);
+                        pip.transform.localPosition = new Vector3(-BarWidth / 2f + width / 2f + i * (width + PipGap), PipTop - row * PipRowStep, 0f);
+                        pip.transform.localScale = new Vector3(width, PipHeight, 1f);
+                    }
+                }
+
+            for (int i = used; i < pips.Count; i++) pips[i].enabled = false;
         }
 
         public void SetSelected(bool selected)

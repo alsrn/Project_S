@@ -16,6 +16,9 @@ namespace ProjectS.Core.Passives
         /// <summary>해로운 효과인지. 디버프 해제(CleanseEffect)가 이 값으로 지울 것을 고른다.</summary>
         public virtual bool IsDebuff => false;
 
+        /// <summary>스택형이면 최대 스택 (화면의 스택 막대가 칸 수로 쓴다). 0 = 스택형 아님. 표시용이다.</summary>
+        public virtual int MaxStacks => 0;
+
         /// <summary>턴 시작 (7.2). 패시브의 턴 시작 반응보다 먼저, 상태이상을 가진 유닛마다 호출된다.</summary>
         public virtual void OnTurnStart(RuleContext ctx, UnitId holder, StatusRecord status, Team team, int turnNumber) { }
 

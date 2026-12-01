@@ -122,3 +122,7 @@ Unity 6.3 LTS, C#. SRPG × 덱빌딩 전투.
 - 회사 이름 = '7등분의 오타쿠' (팀명). 저장 위치 AppData/LocalLow/7등분의 오타쿠/Project S — 바꾸면 테스터 저장 기록이 끊긴다.
 - 릴리즈 빌드에서는 씬의 개발용 설정(바로 시작, 디버그 패널 처음부터 보이기)을 무시한다. Queue 목록은 디버그 패널: 처음엔 숨김, F2 로 켜고 끈다. F1 = 에러 표시. 타이틀 오른쪽 아래에 버전.
 - 쓰지 않는 com.unity.ai.inference(Sentis) 패키지는 뺐다 (빌드 14MB+·경고 485개의 원인).
+- 버전 규칙 (2026-12-02): 수정할 때마다 x.y.n 의 n 을 1씩 올린다 (`ReleaseBuild.Version`). 0.1.1 = 확인 창·스택 막대·패시브 칸.
+- 확인 창: 스테이지 선택에서 타이틀로 나갈 때(Esc·뒤로 화살표), 전투 메뉴의 '스테이지 나가기'. Esc = 취소, Enter = 확인.
+- 스택 막대: 스택형 효과(광분 0~5, 급성 중독 스택 등)를 SP 막대의 가로판으로 — 전장 말의 HP 바 아래와 유닛 정보의 HP 줄 아래, 효과마다 한 줄. 칸 수 = 최대 스택. 효과 쪽이 최대 스택을 알려 준다(`StatusBehavior.MaxStacks`, `PassiveBehavior.TryGetStackGauge`, 표시 창구 `UnitDetail.StackGauges`). 모르는 적 패시브는 막대도 없다.
+- 유닛 정보의 패시브 칸: 패시브 이름, 가리키면 설명(`GameText.PassiveDescription` — 설명 문구는 패시브 초안 기준 임시).
