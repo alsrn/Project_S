@@ -42,6 +42,9 @@ namespace ProjectS.Presentation.Battle
         public StageRules StageRules;
         public PassiveCatalog Passives;
         public IRandomSource Random;
+
+        /// <summary>적 AI 의 대상 고르기용 무작위 (전투 시드에서 따로 뽑는다 — 규칙 계산의 수열과 섞이지 않게).</summary>
+        public IRandomSource AiRandom;
         public StageDefinitionAsset Stage;
 
         public readonly Dictionary<string, CardDefinition> Cards = new Dictionary<string, CardDefinition>();
@@ -75,6 +78,7 @@ namespace ProjectS.Presentation.Battle
             {
                 Stage = stage,
                 Random = new SeededRandom(launch.Seed),
+                AiRandom = new SeededRandom(launch.Seed ^ 0xA1A1_5EED_0000_0001UL),
                 Rules = new BattleRules(NumberRules.Default, MovementRules.Default, CardCancelDestination.Hand,
                     new TurnRules(stage.SpMax, stage.InitialHand, stage.DrawPerTurn, stage.HandLimit)),
                 StageRules = new StageRules(stage.TurnLimit),

@@ -68,6 +68,7 @@ namespace ProjectS.Presentation.Battle
         public event Action EndTurnClicked;
         public event Action ContinueClicked;
         public event Action MenuClicked;
+        public event Action ExitClicked;
 
         private RectTransform root;
         private Camera cam;
@@ -211,15 +212,18 @@ namespace ProjectS.Presentation.Battle
             ((RectTransform)retry.transform).PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, -80), new Vector2(260, 80));
             resultPanel.gameObject.SetActive(false);
 
-            // 메뉴 (설정·포기 예정 — 지금은 비어 있음)
+            // 메뉴: 스테이지 나가기 (기록 없이 스테이지 선택으로). 설정은 준비 중.
             menuPanel = UiKit.Panel("Menu", root, new Color(0, 0, 0, 0.6f));
             menuPanel.rectTransform.Fill();
             var box = UiKit.Panel("Box", menuPanel.transform, UiKit.PanelColor).rectTransform
-                .PlaceAt(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520, 300));
-            UiKit.Label(box, "메뉴\n<size=20><color=#a0a6b0>설정 · 포기 (준비 중)</color></size>", 34, TextAnchor.UpperCenter)
+                .PlaceAt(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520, 360));
+            UiKit.Label(box, "메뉴\n<size=20><color=#a0a6b0>설정 (준비 중)</color></size>", 34, TextAnchor.UpperCenter)
                 .rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20, 100), new Vector2(-20, -30));
+            var exit = UiKit.Button(box, "스테이지 나가기", () => ExitClicked?.Invoke(), 24);
+            ((RectTransform)exit.transform).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(280, 64));
+            exit.image.color = new Color(0.45f, 0.2f, 0.2f);
             var close = UiKit.Button(box, "닫기", () => ShowMenu(false), 24);
-            ((RectTransform)close.transform).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 30), new Vector2(200, 64));
+            ((RectTransform)close.transform).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 30), new Vector2(280, 64));
             menuPanel.gameObject.SetActive(false);
         }
 

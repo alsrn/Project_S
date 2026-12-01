@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using ProjectS.Core.Actions;
@@ -147,6 +148,35 @@ namespace ProjectS.Core.Tests
             Assert.Less(state.Grid.TryGetPosition(far2, out var p2) ? p2.ManhattanDistance(C(0, 1)) : 99, 8, "가까워졌다");
             Assert.AreEqual(Team.Player, state.Turn.ActiveTeam, "턴 종료까지 진행");
             Assert.IsTrue(state.Grid.TryGetPosition(near, out var stay) && stay == C(1, 1), "범위 안의 적은 움직이지 않는다");
+        }
+
+        /// <summary>적 AI 대상 무작위 (2026-12-01 [임시]): 범위 안 대상 중에서만, 시드마다 다른 대상이 나올 수 있다. 무작위 원천이 없으면 HP 최저.</summary>
+        [Test]
+        public void SimpleEnemyAI_RandomTargeting_PicksAmongTargetsInRange()
+        {
+            var hit = new HashSet<string>();
+            for (ulong seed = 1; seed <= 24; seed++)
+            {
+                var setup = new BattleSetup(6, 3);
+                var weak = setup.AddUnit("weak", Team.Player, Stats(hp: 10), C(0, 0));
+                var strong = setup.AddUnit("strong", Team.Player, Stats(hp: 30), C(2, 0));
+                var outside = setup.AddUnit("outside", Team.Player, Stats(hp: 5), C(5, 2));
+                setup.AddUnit("enemy", Team.Enemy, Stats(attack: 4, move: 0), C(1, 0));
+                setup.SetTurn(Team.Enemy, 1);
+                var state = setup.Build();
+                var manager = new ActionManager(state, new SeededRandom(1), null, new ManualPresenter());
+                var skill = new SkillActionDefinition("기본 공격", SkillDefinition.BasicAttack(Fixed.FromPercent(100)));
+                var ai = new SimpleEnemyAI(_ => new[] { skill }, null, new SeededRandom(seed));
+                Assert.AreEqual(AiTargeting.Random, ai.Targeting);
+
+                ai.TakeTurn(manager);
+                var target = manager.Scheduler.Queued.First(q => q.Definition.Name == "기본 공격").Args.Targets[0].Unit;
+                Assert.AreNotEqual(outside, target, "범위 밖은 고르지 않는다");
+                hit.Add(target == weak ? "weak" : target == strong ? "strong" : "?");
+            }
+
+            CollectionAssert.AreEquivalent(new[] { "weak", "strong" }, hit, "시드에 따라 두 대상 모두 나온다");
+            Assert.AreEqual(AiTargeting.LowestHp, new SimpleEnemyAI(_ => null).Targeting);
         }
     }
 }

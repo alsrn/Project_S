@@ -98,6 +98,9 @@ namespace ProjectS.Presentation.Battle
 
         public UnitAnimations Animations => asset != null ? asset.Animations : null;
 
+        /// <summary>지금 서 있는 그림 (바라보는 방향). 그림이 없으면 null.</summary>
+        public Sprite IdleSprite => hasArt ? idle : null;
+
         public void Apply(UnitDisplay u)
         {
             Last = u;

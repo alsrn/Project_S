@@ -38,6 +38,7 @@ namespace ProjectS.Presentation.Flow
         private ulong seed;
         private GameObject current;
         private GameObject popup;
+        private int popupClosedFrame = -1;
 
         public FlowPhase Phase { get; private set; }
 
@@ -75,6 +76,7 @@ namespace ProjectS.Presentation.Flow
             screen.CharacterSetup += ShowParty;
             screen.StartBattle += ShowPlacement;
             screen.ToTitle += ShowTitle;
+            screen.EscapeBlocked = () => popup != null || Time.frameCount == popupClosedFrame;
             screen.ResetRequested += () =>
             {
                 save.Reset();
@@ -150,6 +152,7 @@ namespace ProjectS.Presentation.Flow
 
         private void ClosePopup()
         {
+            popupClosedFrame = Time.frameCount;
             if (popup != null) Object.Destroy(popup);
             popup = null;
             Phase = FlowPhase.StageSelect;
@@ -189,6 +192,7 @@ namespace ProjectS.Presentation.Flow
                 if (report.Victory) save.MarkCleared(Stage.StageId);
                 ShowSettlement(report);
             };
+            battle.Exited += _ => ShowStageSelect();
             Switch(FlowPhase.Battle, battle.gameObject);
         }
 

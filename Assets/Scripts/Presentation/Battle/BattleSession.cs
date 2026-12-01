@@ -41,8 +41,9 @@ namespace ProjectS.Presentation.Battle
                 enemySkills[pair.Key] = pair.Value.Count == 0
                     ? new List<SkillActionDefinition> { fallback }
                     : pair.Value.Select(c => new SkillActionDefinition(c.Name, c.Skill, built.Rules, Manager.Passives)).ToList();
+            // 대상: 범위 안 무작위 [임시 — 게임디자인 결정에 따라 바뀔 수 있음]
             ai = new SimpleEnemyAI(unit => enemySkills.TryGetValue(unit, out var list) ? list : new List<SkillActionDefinition> { fallback },
-                built.Rules);
+                built.Rules, built.AiRandom);
         }
 
         /// <summary>첫 플레이어 턴 시작: SP 채움·드로우·턴 시작 반응을 평소의 턴 시작 행동으로 처리한다 (7.2).</summary>

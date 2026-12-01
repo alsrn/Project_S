@@ -47,6 +47,9 @@ namespace ProjectS.Presentation.Battle
         /// <summary>전투가 끝나고 플레이어가 결과 화면에서 '결산'을 눌렀다. 발견 기록은 Session.Manager 에서 읽어 저장한다 (6.2, 6.3).</summary>
         public event Action<BattleScreen, BattleReport> Finished;
 
+        /// <summary>메뉴의 '스테이지 나가기': 결산·기록 없이 나간다.</summary>
+        public event Action<BattleScreen> Exited;
+
         private int discoveriesAtStart;
 
         private BattleSession session;
@@ -96,6 +99,7 @@ namespace ProjectS.Presentation.Battle
             hud.CardClicked += OnCardClicked;
             hud.EndTurnClicked += OnEndTurn;
             hud.ContinueClicked += () => Finished?.Invoke(this, Report());
+            hud.ExitClicked += () => Exited?.Invoke(this);
             hud.SetQueueVisible(showQueue);
 
             var log = new UnityBattleLog();
@@ -170,6 +174,7 @@ namespace ProjectS.Presentation.Battle
 
             if (!session.IsOver) HandleInput(snapshot, projected);
             board.SetMarks(session.IsOver ? null : Marks(snapshot, projected));
+            UpdateMovePreview(snapshot, projected);
 
             RefreshHud(snapshot, projected, dt);
         }
@@ -496,15 +501,53 @@ namespace ProjectS.Presentation.Battle
             foreach (var c in reach.Keys) marks[c] = TileMark.Reach;
             var planned = waypoints.ToList();
             if (hovered.HasValue && reach.ContainsKey(hovered.Value)) planned.Add(hovered.Value);
-            if (planned.Count > 0)
+            // 경로는 점선(UpdateMovePreview)으로 그린다. 칸 표시는 경유지만.
+            foreach (var c in waypoints) marks[c] = TileMark.Chosen;
+            return marks;
+        }
+
+        /// <summary>
+        /// 이동 예약 미리보기 (경유지를 찍고 확정 전): 출발 칸 → 경유지(→ 가리키는 칸) 점선, 마지막 경유지에 반투명 말(이동 애니메이션),
+        /// 그 자리에서의 공격 범위 (적이 서 있을 칸은 진하게). 경유지가 없으면 가리키는 칸까지의 점선만.
+        /// </summary>
+        private void UpdateMovePreview(DisplaySnapshot snapshot, ProjectedState projected)
+        {
+            if (session.IsOver || armed.IsValid || !IsMovable(selected, snapshot) || !session.IsPlayerTurn(projected) ||
+                !snapshot.TryGetUnit(selected, out var unit) || !unit.ProjectedPosition.HasValue)
             {
-                var path = session.Move.SuggestPathVia(projected, selected, planned);
-                if (path != null)
-                    foreach (var c in path) marks[c] = TileMark.Path;
-                foreach (var c in waypoints) marks[c] = TileMark.Chosen;
+                board.SetMovePreview(null, null, null, null);
+                return;
             }
 
-            return marks;
+            var reach = PlanReach(projected);
+            var planned = waypoints.ToList();
+            if (hovered.HasValue && reach.ContainsKey(hovered.Value) && (planned.Count == 0 || planned[planned.Count - 1] != hovered.Value))
+                planned.Add(hovered.Value);
+            var start = unit.ProjectedPosition.Value;
+            var path = planned.Count > 0 ? session.Move.SuggestPathVia(projected, selected, planned) : null;
+            var points = new List<GridCoord> { start };
+            if (path != null) points.AddRange(path.SkipWhile(c => c == start));
+
+            if (waypoints.Count == 0)
+            {
+                board.SetMovePreview(points.Count > 1 ? points : null, null, null, null);
+                return;
+            }
+
+            var destination = waypoints[waypoints.Count - 1];
+            int size = session.Display.Detail(Team.Player, selected)?.AttackAreaSize ?? 1;
+            var enemyTiles = new HashSet<GridCoord>(snapshot.Units
+                .Where(u => u.Team == Team.Enemy && !u.ProjectedDefeated && u.ProjectedPosition.HasValue).Select(u => u.ProjectedPosition.Value));
+            var area = new Dictionary<GridCoord, bool>();
+            for (int y = 0; y < board.Height; y++)
+            for (int x = 0; x < board.Width; x++)
+            {
+                var c = new GridCoord(x, y);
+                if (c != destination && TargetEvaluator.IsInAttackArea(destination, size, c)) area[c] = enemyTiles.Contains(c);
+            }
+
+            // 점선은 가리키는 칸까지 이어 그리고, 반투명 말·공격 범위는 마지막 경유지(확정될 목적지)에 둔다
+            board.SetMovePreview(points.Count > 1 ? points : null, board.Unit(selected), destination, area);
         }
 
         // ---------------- 화면 값 ----------------

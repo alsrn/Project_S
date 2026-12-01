@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using ProjectS.Core;
 using ProjectS.Core.Display;
+using ProjectS.Presentation.Definitions;
 using UnityEngine;
 
 namespace ProjectS.Presentation.Battle
@@ -91,7 +92,14 @@ namespace ProjectS.Presentation.Battle
         private readonly Dictionary<UnitId, UnitView> units = new Dictionary<UnitId, UnitView>();
         private readonly Dictionary<MapObjectId, SpriteRenderer> objects = new Dictionary<MapObjectId, SpriteRenderer>();
         private SpriteRenderer[,] marks;
+        private SpriteRenderer[,] area;
         private SpriteRenderer hover;
+        private readonly List<SpriteRenderer> dots = new List<SpriteRenderer>();
+        private SpriteRenderer ghost;
+        private SpriteClip ghostClip;
+        private float ghostTime;
+
+        private const float DotSpacing = 0.25f;
 
         public int Width { get; private set; }
         public int Height { get; private set; }
@@ -102,6 +110,7 @@ namespace ProjectS.Presentation.Battle
             Width = width;
             Height = height;
             marks = new SpriteRenderer[width, height];
+            area = new SpriteRenderer[width, height];
             var tiles = new GameObject("Tiles").transform;
             tiles.SetParent(transform, false);
             for (int y = 0; y < height; y++)
@@ -116,10 +125,70 @@ namespace ProjectS.Presentation.Battle
                 var mark = RuntimeSprites.Renderer($"M{x},{y}", tiles, RuntimeSprites.Square, Color.clear, 1, pos, 0.97f);
                 mark.enabled = false;
                 marks[x, y] = mark;
+                var reach = RuntimeSprites.Renderer($"A{x},{y}", tiles, RuntimeSprites.Square, Color.clear, 2, pos, 0.97f);
+                reach.enabled = false;
+                area[x, y] = reach;
             }
 
-            hover = RuntimeSprites.Renderer("Hover", transform, RuntimeSprites.Square, new Color(1f, 1f, 1f, 0.18f), 2, Vector3.zero);
+            hover = RuntimeSprites.Renderer("Hover", transform, RuntimeSprites.Square, new Color(1f, 1f, 1f, 0.18f), 4, Vector3.zero);
             hover.enabled = false;
+            ghost = RuntimeSprites.Renderer("MoveGhost", transform, null, new Color(1f, 1f, 1f, 0.5f), 0, Vector3.zero);
+            ghost.enabled = false;
+        }
+
+        // ---------------- 이동 예약 미리보기 ----------------
+
+        /// <summary>
+        /// 이동을 예약하는 동안(경유지를 찍고 확정 전): 경로 점선, 목적지의 반투명 말(이동 애니메이션), 목적지에서의 공격 범위.
+        /// points 는 출발 칸부터 점선 끝까지 칸 순서(null 이면 점선 없음), ghostAt 은 반투명 말 자리(null 이면 없음),
+        /// attackArea 는 공격 범위 칸 → 적이 있는지.
+        /// </summary>
+        public void SetMovePreview(IReadOnlyList<GridCoord> points, UnitView unit, GridCoord? ghostAt, IReadOnlyDictionary<GridCoord, bool> attackArea)
+        {
+            int used = 0;
+            if (points != null)
+                for (int i = 1; i < points.Count; i++)
+                {
+                    Vector3 a = World(points[i - 1]), b = World(points[i]);
+                    int steps = Mathf.Max(1, Mathf.RoundToInt(Vector3.Distance(a, b) / DotSpacing));
+                    for (int s = 1; s <= steps; s++)
+                    {
+                        if (used == dots.Count)
+                            dots.Add(RuntimeSprites.Renderer("PathDot", transform, RuntimeSprites.Circle, new Color(1f, 1f, 1f, 0.9f), 6, Vector3.zero, 0.11f));
+                        var dot = dots[used++];
+                        dot.enabled = true;
+                        dot.transform.position = Vector3.Lerp(a, b, s / (float)steps);
+                    }
+                }
+
+            for (int i = used; i < dots.Count; i++) dots[i].enabled = false;
+
+            for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                var r = area[x, y];
+                r.enabled = attackArea != null && attackArea.TryGetValue(new GridCoord(x, y), out bool enemy);
+                if (r.enabled) r.color = attackArea[new GridCoord(x, y)] ? new Color(1f, 0.25f, 0.2f, 0.5f) : new Color(1f, 0.5f, 0.3f, 0.2f);
+            }
+
+            bool show = ghostAt.HasValue && unit != null;
+            var sprite = unit != null ? unit.IdleSprite : null;
+            var clip = unit != null ? unit.Animations?.moveLoop : null;
+            ghostClip = clip != null && !clip.IsEmpty ? clip : null;
+            ghost.enabled = show && (sprite != null || ghostClip != null);
+            if (!ghost.enabled) return;
+            var at = World(ghostAt.Value);
+            ghost.transform.position = at;
+            ghost.sortingOrder = 20 + 1000 - Mathf.RoundToInt(at.y * 10f) - 1;
+            if (ghostClip == null) ghost.sprite = sprite;
+        }
+
+        private void Update()
+        {
+            if (ghost == null || !ghost.enabled || ghostClip == null) return;
+            ghostTime += Time.deltaTime;
+            var frame = ghostClip.Frame(ghostTime, true);
+            if (frame != null) ghost.sprite = frame;
         }
 
         public static Vector3 World(GridCoord c) => new Vector3(c.X, -c.Y, 0f);

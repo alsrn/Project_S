@@ -6,6 +6,7 @@ using ProjectS.Presentation.Definitions;
 using ProjectS.Presentation.Ui;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace ProjectS.Presentation.Flow
@@ -36,6 +37,7 @@ namespace ProjectS.Presentation.Flow
         /// </summary>
         protected RectTransform BuildPopup(UiSkinAsset skin, string title, Action onBack)
         {
+            popupBack = onBack;
             var root = BuildCanvas(skin, 30);
             UiKit.Panel("Dim", root, new Color(0, 0, 0, 0.55f)).rectTransform.Fill();
             var panel = UiKit.Panel("Window", root, new Color(0.13f, 0.13f, 0.14f, 0.97f)).Skin(Skin.popupBackground);
@@ -108,6 +110,16 @@ namespace ProjectS.Presentation.Flow
 
         protected void SetSubtitle(string text) => subtitle.text = text;
 
+        private Action popupBack;
+
+        /// <summary>창이면 Esc = 뒤로.</summary>
+        protected virtual void Update()
+        {
+            if (popupBack == null) return;
+            var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) popupBack();
+        }
+
         /// <summary>제목 자리에 그림을 쓴다 (그림이 있을 때만).</summary>
         protected void SetTitleImage(Sprite sprite)
         {
@@ -164,6 +176,18 @@ namespace ProjectS.Presentation.Flow
         public event Action StartBattle;
         public event Action ResetRequested;
         public event Action ToTitle;
+
+        /// <summary>창(캐릭터 편성·덱 변경)이 떠 있으면 Esc 를 이 화면이 받지 않는다.</summary>
+        public Func<bool> EscapeBlocked { get; set; }
+
+        /// <summary>Esc: 타이틀로.</summary>
+        protected override void Update()
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame) return;
+            if (EscapeBlocked != null && EscapeBlocked()) return;
+            ToTitle?.Invoke();
+        }
 
         public static StageSelectScreen Create(GameCatalogAsset catalog, SaveStore save, int selected)
         {
