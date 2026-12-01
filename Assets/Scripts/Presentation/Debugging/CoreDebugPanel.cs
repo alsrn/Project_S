@@ -18,7 +18,9 @@ namespace ProjectS.Presentation.Debugging
     /// <summary>
     /// 전투 코어 디버그 패널 (설계서 부록 B). 빈 씬에 붙여 Play 하면 버튼으로 코어 계약을 확인할 수 있다.
     /// 추가 방법: 메뉴 Project S > Core > 디버그 패널을 현재 씬에 추가.
-    /// 설계서 13장 사례 A~G 버튼은 해당 기능이 생길 때마다 여기에 추가한다.
+    /// 설계서 13장 사례 A~G 버튼 (부록 A-11): 누르면 그 사례의 전장을 깔고 앞부분 요청을 넣은 뒤 Queue 를 멈춰 둔다.
+    /// '다음 행동 실행'으로 따라가면 점검표(13장 검증 포인트)가 대기 → 통과/실패로 바뀐다. 정식 판정은 EditMode 테스트다.
+    /// 사례 정의는 DebugScenarios.cs. '전투 초기화'는 아래의 기본 전장으로 돌아간다.
     ///
     /// 전장: 아군 2(A1, A2) · 적 2(E, E2) · 벽 1 · 숨겨진 덫 1 (4,2 — 화면 표기 (5,3)). 유닛을 고르고 초록 칸을 누르면 경로가 제안되고, '이동 확정'으로 요청한다.
     /// 카드를 누르면 대상 단계를 하나씩 고른다: 하늘색은 그 단계의 거리 조건(공격 범위 등, 예상 위치 기준), 빨강은 고를 수 있는 칸.
@@ -64,8 +66,8 @@ namespace ProjectS.Presentation.Debugging
         [Tooltip("시험할 카드 에셋. 패에 넣는다. 비워 두면 예시 카드(뽑기·지정 이동·순간 이동·공용 고정 피해)를 넣는다")]
         [SerializeField] private List<ExtraCard> extraCards = new List<ExtraCard>();
 
-        private const int MapWidth = 7;
-        private const int MapHeight = 5;
+        private const int DefaultMapWidth = 7;
+        private const int DefaultMapHeight = 5;
         private const int AttackCardsPerAlly = 2;
         private const int DeckCards = 3;
 
@@ -79,10 +81,18 @@ namespace ProjectS.Presentation.Debugging
         private BattleDisplay display;
         private MoveActionDefinition move;
         private UnitId[] allies;
-        private UnitId enemy;
-        private UnitId enemy2;
+        private UnitId cardTarget;
+        private int mapWidth;
+        private int mapHeight;
+        private string arenaTitle;
         private SimpleEnemyAI ai;
+        private bool aiEnabled;
         private int aiPlannedTurn;
+        private DebugScenario scenario;
+        private ScenarioRun run;
+
+        /// <summary>OnGUI 안에서 전장을 바꾸면 레이아웃 단계와 그리기 단계의 컨트롤 수가 달라진다 — 다음 Update 에서 건다.</summary>
+        private Func<DebugScenario> pendingScenario;
         private UnitId selected;
         private CardId armedCard;
         private List<GridCoord> plannedPath;
@@ -92,15 +102,23 @@ namespace ProjectS.Presentation.Debugging
 
         private void Update()
         {
+            if (pendingScenario != null)
+            {
+                StartScenario(pendingScenario);
+                pendingScenario = null;
+            }
+
             presenter.Advance(Time.deltaTime);
             watchdog.MaxSeconds = maxPlaybackSeconds;
             watchdog.Advance(Time.deltaTime);
             manager.HoldQueue = holdQueue;
+            if (run != null) run.Frame++;
             manager.Update();
+            if (run != null) scenario.OnFrame(run);
 
             // 적 턴: 앞선 처리가 모두 끝나 턴 시작이 반영되면 임시 AI 가 한 번 계획해 제출한다 (7.1)
             var turn = manager.Observe(Team.Player).State.Turn;
-            if (turn.ActiveTeam == Team.Enemy && manager.Scheduler.IsIdle && aiPlannedTurn != turn.TurnNumber)
+            if (aiEnabled && turn.ActiveTeam == Team.Enemy && manager.Scheduler.IsIdle && aiPlannedTurn != turn.TurnNumber)
             {
                 aiPlannedTurn = turn.TurnNumber;
                 int count = ai.TakeTurn(manager);
@@ -110,7 +128,35 @@ namespace ProjectS.Presentation.Debugging
 
         // ---------------- 전투 준비 ----------------
 
+        /// <summary>기본 전장으로 돌아간다.</summary>
         private void ResetBattle()
+        {
+            scenario = null;
+            run = null;
+            Install(DefaultArena());
+        }
+
+        /// <summary>사례 버튼: 사례 전장을 깔고 앞부분 요청을 넣은 뒤 Queue 를 멈춘다.</summary>
+        private void StartScenario(Func<DebugScenario> factory)
+        {
+            var inputs = new ScenarioInputs
+            {
+                PreviousPassiveDiscoveries = manager != null ? manager.DiscoveredPassives.ToList() : new List<PassiveDiscoveryKey>(),
+            };
+            var next = factory();
+            holdQueue = true;
+            Install(next.Build(inputs));
+            scenario = next;
+            run = new ScenarioRun(manager, labels, Add);
+            manager.ActionFinished += n =>
+            {
+                if (run != null && run.Manager == manager) scenario.OnFinished(run, n);
+            };
+            scenario.Prepare(run);
+            Add($"{scenario.Title}: 준비 끝 — '다음 행동 실행'으로 진행");
+        }
+
+        private DebugArena DefaultArena()
         {
             var allyStats = allyDefinition != null ? allyDefinition.ToStats() : UnitDefinitionAsset.DefaultStats(10, 3, 0);
             var enemyStats = enemyDefinition != null ? enemyDefinition.ToStats() : UnitDefinitionAsset.DefaultStats(12, 3, 1);
@@ -119,14 +165,14 @@ namespace ProjectS.Presentation.Debugging
             var allyPassives = allyDefinition != null ? allyDefinition.PassiveIds : null;
             var enemyPassives = enemyDefinition != null ? enemyDefinition.PassiveIds : null;
 
-            var setup = new BattleSetup(MapWidth, MapHeight);
-            allies = new[]
-            {
-                setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(1, 2), allyPassives),
-                setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(2, 2), allyPassives),
-            };
-            enemy = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(5, 2), enemyPassives);
-            enemy2 = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(6, 4), enemyPassives);
+            var arena = new DebugArena { Title = "기본 전장", Passives = SamplePassives.Catalog() };
+            var setup = new BattleSetup(DefaultMapWidth, DefaultMapHeight);
+            var a1 = setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(1, 2), allyPassives);
+            var a2 = setup.AddUnit("debug-ally", Team.Player, allyStats, new GridCoord(2, 2), allyPassives);
+            var e1 = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(5, 2), enemyPassives);
+            var e2 = setup.AddUnit("debug-enemy", Team.Enemy, enemyStats, new GridCoord(6, 4), enemyPassives);
+            arena.Selectable = new[] { a1, a2 };
+            arena.CardTarget = e1;
             // 다시 시작은 '다음 시도'로 본다: 이전 전투에서 발견한 적 패시브를 이어받는다 (6.3)
             if (manager != null)
                 foreach (var key in manager.DiscoveredPassives) setup.MarkDiscovered(key);
@@ -134,10 +180,8 @@ namespace ProjectS.Presentation.Debugging
             var trap = setup.AddTrap(new GridCoord(4, 2));
             if (trapDiscoveredAtStart) setup.MarkDiscovered(trap);
 
-            var rules = BattleRules.Default;
-            cards.Clear();
-            Register(attack, rules);
-            foreach (var ally in allies)
+            arena.Cards.Add(attack);
+            foreach (var ally in arena.Selectable)
             {
                 for (int i = 0; i < AttackCardsPerAlly; i++) setup.AddCard(attack.Id, ally, CardZone.Hand);
                 for (int i = 0; i < DeckCards; i++) setup.AddCard(attack.Id, ally, CardZone.Deck);
@@ -145,25 +189,43 @@ namespace ProjectS.Presentation.Debugging
 
             foreach (var (definition, owner, copies) in ExtraCards())
             {
-                Register(definition, rules);
-                var ownerId = owner == CardOwner.Shared ? UnitId.None : allies[(int)owner];
+                arena.Cards.Add(definition);
+                var ownerId = owner == CardOwner.Shared ? UnitId.None : arena.Selectable[(int)owner];
                 for (int i = 0; i < copies; i++) setup.AddCard(definition.Id, ownerId, CardZone.Hand);
             }
 
             setup.SetResource(ResourceKey.ForTeam(ResourceKind.Sp, Team.Player), 10);
             setup.SetTurn(Team.Player, 1);
 
+            arena.Labels[a1] = "A1";
+            arena.Labels[a2] = "A2";
+            arena.Labels[e1] = "E";
+            arena.Labels[e2] = "E2";
+            arena.State = setup.Build(arena.Passives, arena.Rules.Numbers);
+            Add($"기본 전장 (아군 이동 {allyStats.MoveBudget}칸·범위 {allyStats.AttackAreaSize}×{allyStats.AttackAreaSize})");
+            return arena;
+        }
+
+        /// <summary>전장 하나를 화면에 건다. 기본 전장과 사례 전장이 같은 절차를 쓴다.</summary>
+        private void Install(DebugArena arena)
+        {
+            var rules = arena.Rules;
+            cards.Clear();
+            foreach (var definition in arena.Cards) Register(definition, rules);
+
             labels.Clear();
-            labels[allies[0]] = "A1";
-            labels[allies[1]] = "A2";
-            labels[enemy] = "E";
-            labels[enemy2] = "E2";
+            foreach (var pair in arena.Labels) labels[pair.Key] = pair.Value;
+            allies = arena.Selectable;
+            cardTarget = arena.CardTarget;
+            mapWidth = arena.State.Grid.Width;
+            mapHeight = arena.State.Grid.Height;
+            arenaTitle = arena.Title;
+            aiEnabled = arena.EnemyAI;
 
             var log = new UnityBattleLog();
             presenter = new StagedPresenter(() => timing, Add);
             watchdog = new BoundaryWatchdog(presenter, log) { MaxSeconds = maxPlaybackSeconds };
-            var passives = SamplePassives.Catalog();
-            manager = new ActionManager(setup.Build(passives, rules.Numbers), new SeededRandom(1), passives, watchdog, log, rules)
+            manager = new ActionManager(arena.State, arena.Random, arena.Passives, watchdog, log, rules)
             {
                 HoldQueue = holdQueue,
             };
@@ -174,7 +236,7 @@ namespace ProjectS.Presentation.Debugging
             aiPlannedTurn = -1;
             // 카드 행동은 ActionManager 와 같은 패시브 카탈로그로 만든다
             foreach (var id in cards.Keys.ToList()) cards[id] = new CardActionDefinition(cards[id].Card, rules, manager.Passives);
-            selected = allies[0];
+            selected = allies.Length > 0 ? allies[0] : UnitId.None;
             plannedPath = null;
             Disarm();
 
@@ -187,8 +249,12 @@ namespace ProjectS.Presentation.Debugging
                 if (n.AppliedChanges.OfType<MapObjectDiscovered>().Any())
                     Add($"발견 기록 (저장할 것): {string.Join(", ", manager.DiscoveredMapObjects)}");
             };
-            Add($"전투 초기화 (아군 이동 {allyStats.MoveBudget}칸·범위 {allyStats.AttackAreaSize}×{allyStats.AttackAreaSize}, " +
-                $"카드 {string.Join(", ", cards.Values.Select(c => c.Card.Name))})");
+            manager.ActionFinished += n =>
+            {
+                if (n.AppliedChanges.OfType<PassiveDiscovered>().Any())
+                    Add($"패시브 발견 (저장할 것): {string.Join(", ", manager.DiscoveredPassives)}");
+            };
+            Add($"전장: {arenaTitle} (카드 {string.Join(", ", cards.Values.Select(c => c.Card.Name))})");
         }
 
         private IEnumerable<(CardDefinition definition, CardOwner owner, int copies)> ExtraCards()
@@ -331,8 +397,10 @@ namespace ProjectS.Presentation.Debugging
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("사본 수정 → 원본 확인 (부록 A-1)")) RunCopyIsolationCheck();
-            if (GUILayout.Button("전투 초기화")) ResetBattle();
+            if (GUILayout.Button("전투 초기화 (기본 전장)")) ResetBattle();
             GUILayout.EndHorizontal();
+
+            DrawScenarioPanel();
 
             var turnNow = manager.Observe(Team.Player).State.Turn;
             GUILayout.BeginHorizontal();
@@ -353,6 +421,13 @@ namespace ProjectS.Presentation.Debugging
             var snapshot = display.Snapshot(Team.Player);
             var projected = manager.Project(Team.Player);
             if (armedCard.IsValid && !projected.State.Cards.Zone(CardZone.Hand).Contains(armedCard)) Disarm();
+
+            if (allies.Length == 0 || !selected.IsValid)
+            {
+                DrawGrid(snapshot, projected);
+                DrawStatus(snapshot);
+                return;
+            }
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("유닛 선택:", GUILayout.Width(70));
@@ -376,7 +451,11 @@ namespace ProjectS.Presentation.Debugging
             GUILayout.EndHorizontal();
 
             DrawHand(projected);
+            DrawStatus(snapshot);
+        }
 
+        private void DrawStatus(DisplaySnapshot snapshot)
+        {
             GUILayout.Space(6);
             GUILayout.Label("유닛 — 현재 / 예상(예약된 행동이 모두 실행됐다고 가정)");
             foreach (var u in snapshot.Units)
@@ -384,7 +463,7 @@ namespace ProjectS.Presentation.Debugging
                 GUILayout.Label($"  {Label(u.Id)} [{u.Team}]  HP {u.Hp}/{u.MaxHp}" +
                                 (u.HasPendingChange ? $"  → 예상 HP {u.ProjectedHp}, 위치 {u.ProjectedPosition?.ToString() ?? "-"}" : "") +
                                 (u.IsDefeated ? "  (쓰러짐)" : u.ProjectedDefeated ? "  (예상: 쓰러짐)" : "") +
-                                (u.Team == Team.Player ? $"  {MoveText(snapshot, u.Id)}" : ""));
+                                (u.Team == Team.Player ? $"  {MoveText(snapshot, u.Id)}" : "") + PassiveText(u.Id));
             }
 
             foreach (var o in snapshot.MapObjects.Where(o => o.IsTrap))
@@ -411,6 +490,30 @@ namespace ProjectS.Presentation.Debugging
             GUILayout.EndArea();
         }
 
+        /// <summary>사례 버튼 줄과, 사례가 걸려 있으면 안내문과 점검표.</summary>
+        private void DrawScenarioPanel()
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("사례 (13장):", GUILayout.Width(80));
+            for (int i = 0; i < DebugScenarios.All.Length; i++)
+                if (GUILayout.Button(DebugScenarios.Keys[i], GUILayout.Width(DebugScenarios.Keys[i].Length > 2 ? 90 : 32)))
+                    pendingScenario = DebugScenarios.All[i];
+            GUILayout.EndHorizontal();
+
+            if (scenario == null) return;
+            GUILayout.Label(scenario.Title);
+            GUILayout.Label(scenario.Guide);
+            var defaultColor = GUI.contentColor;
+            foreach (var check in scenario.Checks)
+            {
+                GUI.contentColor = check.State == CheckState.Pass ? Color.green : check.State == CheckState.Fail ? Color.red : defaultColor;
+                string mark = check.State == CheckState.Pass ? "[통과]" : check.State == CheckState.Fail ? "[실패]" : "[대기]";
+                GUILayout.Label($"  {mark} {check.Label}{(check.Detail != null ? $" — {check.Detail}" : "")}");
+            }
+
+            GUI.contentColor = defaultColor;
+        }
+
         private void DrawQueueControls()
         {
             GUILayout.BeginHorizontal();
@@ -427,7 +530,7 @@ namespace ProjectS.Presentation.Debugging
         private void DrawGrid(DisplaySnapshot snapshot, ProjectedState projected)
         {
             bool aiming = armedCard.IsValid;
-            var reachable = aiming ? new Dictionary<GridCoord, int>() : move.Reachable(projected, selected);
+            var reachable = aiming || !selected.IsValid ? new Dictionary<GridCoord, int>() : move.Reachable(projected, selected);
             var area = new HashSet<GridCoord>();
             var candidates = new Dictionary<GridCoord, List<TargetRef>>();
             TargetStep step = null;
@@ -452,10 +555,10 @@ namespace ProjectS.Presentation.Debugging
 
             var chosenTiles = new HashSet<GridCoord>(chosen.Where(t => t.Kind == TargetKind.Tile).Select(t => t.Coord));
             var defaultColor = GUI.backgroundColor;
-            for (int y = MapHeight - 1; y >= 0; y--)
+            for (int y = mapHeight - 1; y >= 0; y--)
             {
                 GUILayout.BeginHorizontal();
-                for (int x = 0; x < MapWidth; x++)
+                for (int x = 0; x < mapWidth; x++)
                 {
                     var c = new GridCoord(x, y);
                     string text = occupants.TryGetValue(c, out var o) ? o
@@ -495,8 +598,8 @@ namespace ProjectS.Presentation.Debugging
             CardActionDefinition definition, UnitId caster, TargetStep step)
         {
             var result = new Dictionary<GridCoord, List<TargetRef>>();
-            for (int y = 0; y < MapHeight; y++)
-            for (int x = 0; x < MapWidth; x++)
+            for (int y = 0; y < mapHeight; y++)
+            for (int x = 0; x < mapWidth; x++)
             {
                 var c = new GridCoord(x, y);
                 foreach (var pick in PicksAt(snapshot, projected, definition, caster, step, c))
@@ -588,8 +691,8 @@ namespace ProjectS.Presentation.Debugging
         {
             var caster = record.Owner;
             string owner = caster.IsValid ? "" : "[공용] ";
-            string damage = definition.Card.Skill.Effects.OfType<DamageEffect>().Any()
-                ? $" · 피해 E {display.CardDamage(Team.Player, definition, caster, enemy)} (대상 전 {display.CardDamage(Team.Player, definition, caster)})"
+            string damage = definition.Card.Skill.Effects.OfType<DamageEffect>().Any() && cardTarget.IsValid
+                ? $" · 피해 {Label(cardTarget)} {display.CardDamage(Team.Player, definition, caster, cardTarget)} (대상 전 {display.CardDamage(Team.Player, definition, caster)})"
                 : "";
             return $"{owner}{definition.Card}{(armed ? " ◀" : "")}\nSP {display.CardSpCost(Team.Player, definition, caster)}{damage}";
         }
@@ -611,6 +714,18 @@ namespace ProjectS.Presentation.Debugging
             TargetChoice.Tile => "타일",
             _ => $"경로의 도착 칸 (최대 {step.Distance}칸)",
         };
+
+        /// <summary>관측 장부(플레이어 기준)에 보이는 패시브와 상태이상. 발견하지 않은 적 패시브는 보이지 않는다 (6.3).</summary>
+        private string PassiveText(UnitId unit)
+        {
+            if (!manager.Observe(Team.Player).State.Units.TryGet(unit, out var record)) return "";
+            string passives = record.PassiveIds.Count > 0 ? $"  패시브[{string.Join(",", record.PassiveIds)}]" : "";
+            string slots = record.PassiveSlots.Count > 0
+                ? $" 칸[{string.Join(",", record.PassiveSlots.OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}"))}]"
+                : "";
+            string statuses = record.Statuses.Count > 0 ? $"  상태[{string.Join(",", record.Statuses)}]" : "";
+            return passives + slots + statuses;
+        }
 
         private static string MoveText(DisplaySnapshot snapshot, UnitId unit)
         {
