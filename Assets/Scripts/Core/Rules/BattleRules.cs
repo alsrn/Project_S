@@ -35,21 +35,31 @@ namespace ProjectS.Core.Rules
         Discard,
     }
 
-    /// <summary>턴 시작 처리의 수치 [임시값] (7.2). 개별 수치는 [미정] (14.3.2) — 값을 바꿔도 구조는 바뀌지 않는다.</summary>
+    /// <summary>
+    /// 턴 시작·종료 처리의 수치 (7.2, CLAUDE.md 「v3 반영 전 변경」). 값은 스테이지 정의에서 받는다.
+    /// - 플레이어 턴 시작: SP 를 SpMax 로 채운다. 첫 턴(턴 수 1)은 패가 InitialHand 장이 될 때까지, 그 뒤로는 DrawPerTurn 장 뽑는다.
+    /// - 패 한도 HandLimit: 카드 효과로는 넘길 수 있지만 플레이어 턴 종료 때 넘는 만큼 먼저 뽑은 카드부터 버린다.
+    /// </summary>
     public sealed class TurnRules
     {
-        /// <summary>임시값: 플레이어 턴 시작 시 SP 를 10 으로, 패가 5장이 될 때까지 뽑는다.</summary>
+        /// <summary>SP 10, 첫 패 5장, 매 턴 2장, 패 한도 6장.</summary>
         public static readonly TurnRules Default = new TurnRules(10, 5);
 
         public int SpMax { get; }
-        public int HandSize { get; }
+        public int InitialHand { get; }
+        public int DrawPerTurn { get; }
+        public int HandLimit { get; }
 
-        public TurnRules(int spMax, int handSize)
+        public TurnRules(int spMax, int initialHand, int drawPerTurn = 2, int handLimit = 6)
         {
             if (spMax < 0) throw new ArgumentOutOfRangeException(nameof(spMax));
-            if (handSize < 0) throw new ArgumentOutOfRangeException(nameof(handSize));
+            if (initialHand < 0) throw new ArgumentOutOfRangeException(nameof(initialHand));
+            if (drawPerTurn < 0) throw new ArgumentOutOfRangeException(nameof(drawPerTurn));
+            if (handLimit < 0) throw new ArgumentOutOfRangeException(nameof(handLimit));
             SpMax = spMax;
-            HandSize = handSize;
+            InitialHand = initialHand;
+            DrawPerTurn = drawPerTurn;
+            HandLimit = handLimit;
         }
     }
 

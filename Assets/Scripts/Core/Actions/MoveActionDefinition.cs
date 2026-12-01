@@ -47,6 +47,26 @@ namespace ProjectS.Core.Actions
             return GridSystem.Reachable(state, unit, budget, rules);
         }
 
+        /// <summary>
+        /// 경유지 이동 계획 (CLAUDE.md 「v3 반영 전 변경」): 클릭한 칸들을 순서대로 지나 마지막 칸에 멈추는 경로. 구간마다 최단 경로.
+        /// 남은 이동 예산 안에 들지 않으면 null. 예상 장부만 받는다.
+        /// </summary>
+        public List<GridCoord> SuggestPathVia(ProjectedState projected, UnitId unit, IReadOnlyList<GridCoord> points)
+        {
+            int budget = ResourceSystem.Available(projected.State, ResourceKey.ForUnit(ResourceKind.MoveBudget, unit));
+            return GridSystem.FindPathVia(projected.State, unit, points, budget, rules);
+        }
+
+        /// <summary>경유지 다음 구간의 후보: 마지막 경유지에서 남은 예산으로 닿아 멈출 수 있는 칸. 이동 횟수가 없으면 비어 있다.</summary>
+        public Dictionary<GridCoord, int> ReachableAfter(ProjectedState projected, UnitId unit, GridCoord from, int used)
+        {
+            var state = projected.State;
+            if (ResourceSystem.Available(state, ResourceKey.ForUnit(ResourceKind.MoveCount, unit)) <= 0)
+                return new Dictionary<GridCoord, int>();
+            int budget = ResourceSystem.Available(state, ResourceKey.ForUnit(ResourceKind.MoveBudget, unit)) - used;
+            return GridSystem.ReachableFrom(state, unit, from, budget, rules);
+        }
+
         /// <summary>이동 계획용 기본 경로 제안 (8.1). 플레이어가 확인한 뒤 이 경로로 Request 를 만든다.</summary>
         public List<GridCoord> SuggestPath(ProjectedState projected, UnitId unit, GridCoord destination)
         {

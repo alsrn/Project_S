@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using ProjectS.Presentation.Definitions;
 using UnityEditor;
 using UnityEngine;
@@ -7,13 +9,76 @@ namespace ProjectS.Presentation.Editor
 {
     /// <summary>
     /// Assets/Art 의 그림을 데이터 에셋의 그림 칸에 연결한다. 기본은 '빈 칸만' — 인스펙터에서 직접 고른 그림은 건드리지 않는다.
-    /// 연결 규칙은 아래 표 하나에 모여 있다. 새 캐릭터·적·화면 그림이 생기면 여기에 줄을 더한다.
-    /// [확인 필요] 랩터 = Mob1 (검은 개체)로 연결했다. 기획과 다르면 Raptor 에셋의 그림 칸만 바꾸면 된다.
+    /// 연결 규칙은 아래 표에 모여 있다. 새 캐릭터·적·카드·화면 그림이 생기면 여기에 줄을 더한다.
+    /// 랩터 = Mob1 (확정).
     /// </summary>
     public static class ArtLinker
     {
         private const string Art = ArtPipeline.ArtRoot;
         private const string Data = "Assets/Data";
+
+        /// <summary>데이터 에셋 이름 → 아트 폴더 이름 (Characters/{이름}).</summary>
+        private static readonly (string asset, string art)[] Characters = { ("Clare", "Clare"), ("Lian", "Lian"), ("Ader", "Ader") };
+
+        /// <summary>카드 에셋 파일 이름 → 카드 그림 (Assets/Art/UI/Cards 아래).</summary>
+        private static readonly Dictionary<string, string> CardArt = new Dictionary<string, string>
+        {
+            ["Clare_SpinSlash"] = "character/Clare_Attack",
+            ["Clare_DownStrike"] = "character/Clare_Skill",
+            ["Clare_Slaughter"] = "character/Clare_Ult",
+            ["Lian_Swing"] = "character/Lian_Attack",
+            ["Lian_ShieldUp"] = "character/Lian_Skill",
+            ["Lian_KnightsWill"] = "character/Lian_Ult",
+            ["Ader_BloodShot"] = "character/Ader_Attack",
+            ["Ader_Venom"] = "character/Ader_Skill",
+            ["Ader_Serum"] = "character/Ader_Ult",
+            ["Common_SpRestore"] = "common/Default_SPHeal",
+            ["Common_SupportFire"] = "common/Default_SupportingFire",
+            ["Common_ExtraSupport"] = "common/Default_AdditionalSupport",
+            ["Common_Barrage"] = "common/Default_ArtilleryStrike",
+        };
+
+        /// <summary>화면 그림 모음의 칸 → 그림 (Assets/Art/UI 아래).</summary>
+        private static readonly (string field, string path)[] Skin =
+        {
+            ("battleStagePanel", "Battle/left_up.png"),
+            ("battleTurnPanel", "Battle/turn.png"),
+            ("battleUnitPanel", "Battle/chr_info.png"),
+            ("battleEndTurnButton", "Battle/turn_end.png"),
+            ("battleMenuButton", "Battle/menu.png"),
+            ("spFull", "Battle/cost.png"),
+            ("spEmpty", "Battle/cost_empty.png"),
+            ("enterKey", "Battle/enter_keyboard.png"),
+            ("titleBackground", "Title/background/background.png"),
+            ("titleShip", "Title/background/spaceship.png"),
+            ("titleLogo", "Title/title_text.png"),
+            ("titleStart", "Title/text/start.png"),
+            ("titleLoad", "Title/text/load.png"),
+            ("titleOption", "Title/text/option.png"),
+            ("titleExit", "Title/text/exit.png"),
+            ("titleSelect", "Title/select/select.png"),
+            ("stageSelectTitle", "StageSelect/STAGE SELECT.png"),
+            ("stageButton", "StageSelect/stage_normal.png"),
+            ("stageButtonSelected", "StageSelect/stage_select.png"),
+            ("battleStartButton", "StageSelect/battle_start.png"),
+            ("confirmButton", "StageSelect/CardPreset/confirm.png"),
+            ("deckChangeButton", "StageSelect/deck_change.png"),
+            ("backButton", "StageSelect/back.png"),
+            ("briefingTargetPanel", "StageSelect/stage_target.png"),
+            ("briefingMobPanel", "StageSelect/mob_info.png"),
+            ("briefingMapPanel", "StageSelect/map_info.png"),
+            ("victoryTitle", "Result/victory.png"),
+            ("homeButton", "Result/go_home.png"),
+            ("nextBattleButton", "Result/next_battle.png"),
+            ("defeatTitle", "Result/defeat.png"),
+            ("defeatDecor", "Result/defeat_kazari.png"),
+            ("retryButton", "Result/retry.png"),
+        };
+
+        private static readonly (string field, string folder)[] Clips =
+        {
+            ("attack", "Attack"), ("hit", "Hit"), ("moveStart", "MoveStart"), ("moveLoop", "MoveLoop"), ("moveStop", "MoveStop"),
+        };
 
         [MenuItem("Project S/아트/데이터에 아트 연결 (빈 칸만)")]
         private static void LinkEmpty() => Link(false);
@@ -29,35 +94,43 @@ namespace ProjectS.Presentation.Editor
         {
             int changed = 0;
 
-            changed += Unit("Clare", "Characters/Clare/Clare", overwrite);
-            changed += Unit("Lian", "Characters/Lian/Lian", overwrite);
-            changed += Unit("Ader", "Characters/Ader/Ader", overwrite);
-            changed += Enemy("Raptor", "Enemies/Mob1/Mob1", overwrite);
+            foreach (var (asset, art) in Characters)
+            {
+                var unit = Load<UnitDefinitionAsset>($"{Data}/Units/{asset}.asset");
+                if (unit == null) continue;
+                changed += Set(unit, "boardSprite", $"{Art}/Characters/{art}/{art}_Board.png", overwrite);
+                changed += Set(unit, "portrait", $"{Art}/Characters/{art}/{art}_Portrait.png", overwrite);
+                changed += Animations(unit, $"{Art}/Characters/{art}/Anim", overwrite);
+            }
 
-            var stage = AssetDatabase.LoadAssetAtPath<StageDefinitionAsset>($"{Data}/Stages/Stage1.asset");
+            var raptor = Load<UnitDefinitionAsset>($"{Data}/Units/Raptor.asset");
+            if (raptor != null)
+            {
+                changed += Set(raptor, "boardSprite", $"{Art}/Enemies/Mob1/Mob1_Front.png", overwrite);
+                changed += Set(raptor, "boardBack", $"{Art}/Enemies/Mob1/Mob1_Back.png", overwrite);
+                changed += Set(raptor, "boardLeft", $"{Art}/Enemies/Mob1/Mob1_Left.png", overwrite);
+                changed += Set(raptor, "boardRight", $"{Art}/Enemies/Mob1/Mob1_Right.png", overwrite);
+            }
+
+            foreach (var pair in CardArt)
+            {
+                var card = Load<CardDefinitionAsset>($"{Data}/Cards/{pair.Key}.asset");
+                if (card != null) changed += Set(card, "art", $"{Art}/UI/Cards/{pair.Value}.png", overwrite);
+            }
+
+            var stage = Load<StageDefinitionAsset>($"{Data}/Stages/Stage1.asset");
             if (stage != null) changed += Set(stage, "groundTile", $"{Art}/Tiles/Tile_Grass.png", overwrite);
 
-            var skin = AssetDatabase.LoadAssetAtPath<UiSkinAsset>($"{Data}/UiSkin.asset");
+            var skin = Load<UiSkinAsset>($"{Data}/UiSkin.asset");
             if (skin == null)
             {
                 skin = ScriptableObject.CreateInstance<UiSkinAsset>();
                 AssetDatabase.CreateAsset(skin, $"{Data}/UiSkin.asset");
             }
 
-            changed += Set(skin, "battleStagePanel", $"{Art}/UI/Battle/left_up.png", overwrite);
-            changed += Set(skin, "battleTurnPanel", $"{Art}/UI/Battle/turn.png", overwrite);
-            changed += Set(skin, "battleUnitPanel", $"{Art}/UI/Battle/chr_info.png", overwrite);
-            changed += Set(skin, "battleEndTurnButton", $"{Art}/UI/Battle/turn_end.png", overwrite);
-            changed += Set(skin, "stageSelectTitle", $"{Art}/UI/StageSelect/STAGE SELECT.png", overwrite);
-            changed += Set(skin, "stageButton", $"{Art}/UI/StageSelect/stage_normal.png", overwrite);
-            changed += Set(skin, "stageButtonSelected", $"{Art}/UI/StageSelect/stage_select.png", overwrite);
-            changed += Set(skin, "battleStartButton", $"{Art}/UI/StageSelect/battle_start.png", overwrite);
-            changed += Set(skin, "confirmButton", $"{Art}/UI/StageSelect/CardPreset/confirm.png", overwrite);
-            changed += Set(skin, "victoryTitle", $"{Art}/UI/Result/victory.png", overwrite);
-            changed += Set(skin, "homeButton", $"{Art}/UI/Result/go_home.png", overwrite);
-            changed += Set(skin, "nextBattleButton", $"{Art}/UI/Result/next_battle.png", overwrite);
+            foreach (var (field, path) in Skin) changed += Set(skin, field, $"{Art}/UI/{path}", overwrite);
 
-            var catalog = AssetDatabase.LoadAssetAtPath<GameCatalogAsset>($"{Data}/GameCatalog.asset");
+            var catalog = Load<GameCatalogAsset>($"{Data}/GameCatalog.asset");
             if (catalog != null)
             {
                 var so = new SerializedObject(catalog);
@@ -75,22 +148,35 @@ namespace ProjectS.Presentation.Editor
             Debug.Log($"[아트 연결] 칸 {changed}개를 채웠습니다 ({(overwrite ? "모두 다시" : "빈 칸만")}).");
         }
 
-        private static int Unit(string asset, string prefix, bool overwrite)
-        {
-            var unit = AssetDatabase.LoadAssetAtPath<UnitDefinitionAsset>($"{Data}/Units/{asset}.asset");
-            if (unit == null) return 0;
-            return Set(unit, "boardSprite", $"{Art}/{prefix}_Board.png", overwrite) +
-                   Set(unit, "portrait", $"{Art}/{prefix}_Portrait.png", overwrite);
-        }
+        private static T Load<T>(string path) where T : Object => AssetDatabase.LoadAssetAtPath<T>(path);
 
-        private static int Enemy(string asset, string prefix, bool overwrite)
+        /// <summary>Anim/{동작}/ 폴더의 프레임을 이름 순서로 동작 칸에 넣는다 (빈 동작만, overwrite 면 모두).</summary>
+        private static int Animations(UnitDefinitionAsset unit, string folder, bool overwrite)
         {
-            var unit = AssetDatabase.LoadAssetAtPath<UnitDefinitionAsset>($"{Data}/Units/{asset}.asset");
-            if (unit == null) return 0;
-            return Set(unit, "boardSprite", $"{Art}/{prefix}_Front.png", overwrite) +
-                   Set(unit, "boardBack", $"{Art}/{prefix}_Back.png", overwrite) +
-                   Set(unit, "boardLeft", $"{Art}/{prefix}_Left.png", overwrite) +
-                   Set(unit, "boardRight", $"{Art}/{prefix}_Right.png", overwrite);
+            int changed = 0;
+            var so = new SerializedObject(unit);
+            foreach (var (field, clipFolder) in Clips)
+            {
+                var frames = so.FindProperty($"animations.{field}.frames");
+                if (frames == null || (!overwrite && frames.arraySize > 0)) continue;
+                string dir = $"{folder}/{clipFolder}";
+                if (!AssetDatabase.IsValidFolder(dir)) continue;
+                var sprites = AssetDatabase.FindAssets("t:Sprite", new[] { dir })
+                    .Select(AssetDatabase.GUIDToAssetPath).Distinct().OrderBy(Path.GetFileName)
+                    .Select(AssetDatabase.LoadAssetAtPath<Sprite>).Where(s => s != null).ToList();
+                if (sprites.Count == 0) continue;
+                frames.arraySize = sprites.Count;
+                for (int i = 0; i < sprites.Count; i++) frames.GetArrayElementAtIndex(i).objectReferenceValue = sprites[i];
+                changed++;
+            }
+
+            if (changed > 0)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(unit);
+            }
+
+            return changed;
         }
 
         /// <summary>그림 칸 하나를 채운다. 그림 파일이 없으면 건너뛴다. 채웠으면 1.</summary>

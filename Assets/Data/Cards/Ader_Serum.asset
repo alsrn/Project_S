@@ -77,4 +77,4 @@ MonoBehaviour:
     \uD53C\uD574 \xD71.5 (2\uD134), HP 400 \uD68C\uBCF5"
   ultimate: 1
   cutscene: {fileID: 0}
-  art: {fileID: 0}
+  art: {fileID: 21300000, guid: 8768a4a47110aa445abf433f6e10cdce, type: 3}

@@ -13,11 +13,12 @@ MonoBehaviour:
   m_Name: Clare
   m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.UnitDefinitionAsset
   definitionId: clare
-  maxHp: 1500
-  attack: 40
-  defense: 45
+  maxHp: 1000
+  attack: 50
+  defense: 30
   moveTiles: 7
   attackAreaSize: 4
+  grade: 0
   passiveIds:
   - frenzy
   displayName: "\uD074\uB808\uC5B4"
@@ -27,6 +28,55 @@ MonoBehaviour:
   boardBack: {fileID: 0}
   boardLeft: {fileID: 0}
   boardRight: {fileID: 0}
+  animations:
+    attack:
+      frames:
+      - {fileID: 21300000, guid: 552759c9b482e414cbc6d6476fff7e57, type: 3}
+      - {fileID: 21300000, guid: 8b42299e60865d44d956405dc8e853c6, type: 3}
+      - {fileID: 21300000, guid: 00c640e5e07ce584b9eacf0c8aee12ee, type: 3}
+      - {fileID: 21300000, guid: 5355a19780cfcf24cab8500d800927f5, type: 3}
+      - {fileID: 21300000, guid: 7bee045af4b80014882a6e5ae26b3bcf, type: 3}
+      - {fileID: 21300000, guid: de6c7512047f2384abbb67b0a07e6b46, type: 3}
+      - {fileID: 21300000, guid: 6d201b95cb884734c9cc778032376631, type: 3}
+      - {fileID: 21300000, guid: 1b8be199d131f4146b0127bce3775bd2, type: 3}
+      - {fileID: 21300000, guid: 3bfb7ddde352c01469c486a4dfb78284, type: 3}
+      fps: 12
+    hit:
+      frames:
+      - {fileID: 21300000, guid: 32f8e75bb3b2ca7488f88d50e1c61478, type: 3}
+      - {fileID: 21300000, guid: 9b3e4b1f0c1f90543bd31da6aaf47820, type: 3}
+      - {fileID: 21300000, guid: bbe8e7c13d9fa964994767fee0fc0c87, type: 3}
+      - {fileID: 21300000, guid: cb6aafdc79f3e684d874cbcf7435ca03, type: 3}
+      - {fileID: 21300000, guid: 3cdb2b80caaf07d4b9354a24d1a9718c, type: 3}
+      fps: 12
+    moveStart:
+      frames:
+      - {fileID: 21300000, guid: 7794ffda3477b5c4dbb4fb4d19ee5295, type: 3}
+      - {fileID: 21300000, guid: 91f305bea4c62e0428d2d0970726a637, type: 3}
+      - {fileID: 21300000, guid: 369467583661a3745b2c65496a29cf94, type: 3}
+      - {fileID: 21300000, guid: d429781e6acf94b45a0daf3aa41fa3d9, type: 3}
+      - {fileID: 21300000, guid: 6cfa0afcd02d0dd4793a5d32be8a9fb6, type: 3}
+      - {fileID: 21300000, guid: 403e6642d5d93b44d99bb0969f53502e, type: 3}
+      fps: 12
+    moveLoop:
+      frames:
+      - {fileID: 21300000, guid: 1a6e95de9539ec040a39f6d0f9b0288b, type: 3}
+      - {fileID: 21300000, guid: c8c198f159e6a4944ae8a3126cd3fab2, type: 3}
+      - {fileID: 21300000, guid: 012dffc3dfac74a40b826925c72011b7, type: 3}
+      - {fileID: 21300000, guid: ead3088479994a9449cbb6f6f38cfe48, type: 3}
+      - {fileID: 21300000, guid: 1ef090d802a37d6438ba5b6059e711e4, type: 3}
+      - {fileID: 21300000, guid: b9d9ef4287b50d04a8032904f8a5912e, type: 3}
+      - {fileID: 21300000, guid: 0eb2e86ab634b5b48ae52c03523ccbc5, type: 3}
+      - {fileID: 21300000, guid: efd46e2bbb0c3a5419ee83c9e42c09f9, type: 3}
+      - {fileID: 21300000, guid: 3719bb563e8269040929c34b1d917b86, type: 3}
+      fps: 12
+    moveStop:
+      frames:
+      - {fileID: 21300000, guid: f3ac72f3935f8a4499c20922bde2d7ab, type: 3}
+      - {fileID: 21300000, guid: 716bc587c86ddf4499be01a7fcf0a90d, type: 3}
+      - {fileID: 21300000, guid: 05a1e8dcd98cffa418800319b72c590c, type: 3}
+      - {fileID: 21300000, guid: f31882f86ecf8ae4aa46dc13a8708cc8, type: 3}
+      fps: 12
   cards:
   - {fileID: 11400000, guid: fef465fb5cc37ff44b80d383cffbbc8b, type: 2}
   - {fileID: 11400000, guid: 3aa4d345d084af14790ad7bc4fa3a7bf, type: 2}

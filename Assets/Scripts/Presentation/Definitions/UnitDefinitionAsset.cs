@@ -26,6 +26,9 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("공격 범위 N: 자기 칸을 가운데에 둔 N×N. 짝수면 오른쪽 아래가 한 칸 넓다")]
         [SerializeField, Min(1)] private int attackAreaSize = DefaultAttackAreaSize;
 
+        [Tooltip("적 등급 (일반·정예·보스). 아군은 일반")]
+        [SerializeField] private UnitGrade grade = UnitGrade.Normal;
+
         [Tooltip("패시브 ID. 지금 있는 것: frenzy(광분), indomitable(불굴), acute-poison(급성 중독)")]
         [SerializeField] private List<string> passiveIds = new List<string>();
 
@@ -47,6 +50,9 @@ namespace ProjectS.Presentation.Definitions
         [SerializeField] private Sprite boardLeft;
         [SerializeField] private Sprite boardRight;
 
+        [Tooltip("도트 애니메이션 (평타·피격·이동). 비어 있는 동작은 말 그림 그대로")]
+        [SerializeField] private UnitAnimations animations = new UnitAnimations();
+
         [Header("카드")]
         [Tooltip("이 캐릭터의 카드 (평타·스킬·궁극기). 덱에 넣는 장 수는 카드마다 정한다")]
         [SerializeField] private List<CardDefinitionAsset> cards = new List<CardDefinitionAsset>();
@@ -59,6 +65,7 @@ namespace ProjectS.Presentation.Definitions
         public Color Color => color;
         public Sprite Portrait => portrait;
         public Sprite BoardSprite => boardSprite;
+        public UnitAnimations Animations => animations;
 
         /// <summary>방향별 말 그림. 화면 기준 (아래 = 앞모습). 없으면 앞모습.</summary>
         public Sprite BoardFacing(Vector2Int screenDirection)
@@ -78,7 +85,10 @@ namespace ProjectS.Presentation.Definitions
 
         public IReadOnlyList<string> PassiveIds => passiveIds;
 
-        public UnitStats ToStats() => ToStats(maxHp, attack, defense, moveTiles, attackAreaSize);
+        public UnitGrade Grade => grade;
+
+        public UnitStats ToStats() =>
+            new UnitStats(Fixed.FromInt(maxHp), Fixed.FromInt(attack), Fixed.FromInt(defense), attackAreaSize, moveTiles, grade);
 
         /// <summary>에셋이 없을 때 쓰는 임시값.</summary>
         public static UnitStats DefaultStats(int maxHp, int attack, int defense) =>

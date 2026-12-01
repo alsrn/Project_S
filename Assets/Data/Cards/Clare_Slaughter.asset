@@ -54,4 +54,4 @@ MonoBehaviour:
     \xD75 \uD53C\uD574"
   ultimate: 1
   cutscene: {fileID: 0}
-  art: {fileID: 0}
+  art: {fileID: 21300000, guid: 82c6d1b6f2f9a9740b9f5bee0cdcefa1, type: 3}

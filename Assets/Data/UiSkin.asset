@@ -16,11 +16,31 @@ MonoBehaviour:
   battleTurnPanel: {fileID: 21300000, guid: e7f1376f86b469d4e8d6adcbeb3f95b0, type: 3}
   battleUnitPanel: {fileID: 21300000, guid: 0be1744a81ba59b4b862bb7535b0d72b, type: 3}
   battleEndTurnButton: {fileID: 21300000, guid: 47fe8c8f4dfcaaa43b1640067fab17ff, type: 3}
+  battleMenuButton: {fileID: 21300000, guid: a1349abf8ef92e54d87b51e125fde3f8, type: 3}
+  spFull: {fileID: 21300000, guid: 62cf2b6c8bf99a04f986de3223ebd06b, type: 3}
+  spEmpty: {fileID: 21300000, guid: 165f104ef2736614a8f8aeed04393b33, type: 3}
+  enterKey: {fileID: 21300000, guid: 7d3c78dfe9ef34b48a91a23bb4fea183, type: 3}
+  titleBackground: {fileID: 21300000, guid: b26cd03f4bbd1754c8d821a81298934f, type: 3}
+  titleShip: {fileID: 21300000, guid: 7f3687db731e13948bac8f26093c2cc6, type: 3}
+  titleLogo: {fileID: 21300000, guid: 9bd4a90765274d9438ea3351352c07a1, type: 3}
+  titleStart: {fileID: 21300000, guid: 70829ab8b41a1ee4ab0ee83121a83970, type: 3}
+  titleLoad: {fileID: 21300000, guid: ce71fd0464ad7d1479870460d58ed001, type: 3}
+  titleOption: {fileID: 21300000, guid: b52c3ee825c46a343be077c247928b27, type: 3}
+  titleExit: {fileID: 21300000, guid: e566b746f0039a1499051af8a2052869, type: 3}
+  titleSelect: {fileID: 21300000, guid: 22e16a7feb19d194aad8e07107f9a618, type: 3}
   stageSelectTitle: {fileID: 21300000, guid: 7fafc19a58b0f724fbd16756ba994764, type: 3}
   stageButton: {fileID: 21300000, guid: 501f0622849ba6841bfaed9b4e402c2d, type: 3}
   stageButtonSelected: {fileID: 21300000, guid: 4ca413a2bd512bc468d3ec108d178b3c, type: 3}
   battleStartButton: {fileID: 21300000, guid: aea16b814b7900f4a9c46b5987816e14, type: 3}
   confirmButton: {fileID: 21300000, guid: 43ac31757f17bd54595ba8a17b59803c, type: 3}
+  deckChangeButton: {fileID: 21300000, guid: 67754b1a0baed604d82dd3247385777a, type: 3}
+  backButton: {fileID: 21300000, guid: 3d6894b8c869dfe4f9fa22037002bc9d, type: 3}
+  briefingTargetPanel: {fileID: 21300000, guid: 58088f1f551d2c54fbf1ab3a9d53749f, type: 3}
+  briefingMobPanel: {fileID: 21300000, guid: fa402f26201e40148ab03ef49da95499, type: 3}
+  briefingMapPanel: {fileID: 21300000, guid: d60c57bb83179094cafce52499b88799, type: 3}
   victoryTitle: {fileID: 21300000, guid: 4a6b481748140cb42939178455a09443, type: 3}
   homeButton: {fileID: 21300000, guid: d4e026ec864f13c4b9b2b7cde0acd5f6, type: 3}
   nextBattleButton: {fileID: 21300000, guid: f3bfd1eacffecb0488759682b8c77ee7, type: 3}
+  defeatTitle: {fileID: 21300000, guid: 35614d8b555673c49853a15a8d03d9b9, type: 3}
+  defeatDecor: {fileID: 21300000, guid: 81d2f08454441624fae346613a985456, type: 3}
+  retryButton: {fileID: 21300000, guid: 03556e9066fdd7941a5db1193735a0b0, type: 3}

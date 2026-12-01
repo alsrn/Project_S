@@ -129,16 +129,16 @@ namespace ProjectS.Presentation.Editor
 
         private static readonly UnitRow[] Units =
         {
-            new UnitRow { File = "Clare", Id = "clare", Name = "클레어", Hp = 1500, Atk = 40, Def = 45, Move = 7, Range = 4,
+            new UnitRow { File = "Clare", Id = "clare", Name = "클레어", Hp = 1000, Atk = 50, Def = 30, Move = 7, Range = 4,
                 Passive = "frenzy", Color = new Color(0.95f, 0.45f, 0.4f),
                 Cards = new[] { "Clare_SpinSlash", "Clare_DownStrike", "Clare_Slaughter" } },
-            new UnitRow { File = "Lian", Id = "lian", Name = "리안", Hp = 2500, Atk = 25, Def = 60, Move = 4, Range = 3,
+            new UnitRow { File = "Lian", Id = "lian", Name = "리안", Hp = 1600, Atk = 30, Def = 45, Move = 4, Range = 3,
                 Passive = "indomitable", Color = new Color(0.45f, 0.6f, 0.95f),
                 Cards = new[] { "Lian_Swing", "Lian_ShieldUp", "Lian_KnightsWill" } },
-            new UnitRow { File = "Ader", Id = "ader", Name = "에더", Hp = 1100, Atk = 35, Def = 30, Move = 5, Range = 5,
+            new UnitRow { File = "Ader", Id = "ader", Name = "에더", Hp = 600, Atk = 45, Def = 15, Move = 5, Range = 5,
                 Passive = "acute-poison", Color = new Color(0.65f, 0.4f, 0.85f),
                 Cards = new[] { "Ader_BloodShot", "Ader_Venom", "Ader_Serum" } },
-            new UnitRow { File = "Raptor", Id = "raptor", Name = "랩터", Hp = 1200, Atk = 40, Def = 30, Move = 8, Range = 5,
+            new UnitRow { File = "Raptor", Id = "raptor", Name = "랩터", Hp = 600, Atk = 80, Def = 30, Move = 8, Range = 5,
                 Color = new Color(0.85f, 0.55f, 0.25f), Cards = new[] { "Raptor_Charge", "Raptor_Strike" } },
         };
 
@@ -293,6 +293,8 @@ namespace ProjectS.Presentation.Editor
             so.FindProperty("turnLimit").intValue = 10;
             so.FindProperty("spMax").intValue = 10;
             so.FindProperty("handSize").intValue = 5;
+            so.FindProperty("drawPerTurn").intValue = 2;
+            so.FindProperty("handLimit").intValue = 6;
 
             var coords = new[] { (1, 10), (2, 5), (2, 15) };
             var enemies = so.FindProperty("enemies");

@@ -9,7 +9,7 @@ namespace ProjectS.Presentation
     /// <summary>
     /// 게임의 조립 지점 (CLAUDE.md 절대 규칙 12: 의존성은 여기서 만들어 넘긴다. 전역 탐색·싱글턴 없음).
     /// 씬에 하나 둔다 — 메뉴 Project S > 게임 씬 만들기 가 만들어 준다.
-    /// 진행 단계는 StageFlowController 가 소유한다 (1.2): 스테이지 선택 → 캐릭터 편성 → 공용 덱 편성 → 배치 → 전투 → 결산.
+    /// 진행 단계는 StageFlowController 가 소유한다 (1.2): 타이틀 → 스테이지 선택 → 출격 대기 → 배치 → 전투 → 결산.
     /// </summary>
     public sealed class GameRoot : MonoBehaviour
     {
@@ -51,7 +51,7 @@ namespace ProjectS.Presentation
             var rig = cameraRig != null ? cameraRig : CameraRig.Direct(worldCamera);
             flow = new StageFlowController(catalog, rig, SaveStore.Default(), showQueue, (ulong)Mathf.Max(1, seed));
             if (quickStart) flow.QuickStart(stageIndex);
-            else flow.ShowStageSelect();
+            else flow.ShowTitle();
         }
     }
 }

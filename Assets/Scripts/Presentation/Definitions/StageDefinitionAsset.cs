@@ -55,8 +55,14 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("SP(기획 문서의 '코스트') 최대치. 매 플레이어 턴 시작 때 이 값으로 채운다")]
         [SerializeField, Min(0)] private int spMax = 10;
 
-        [Tooltip("플레이어 턴 시작 때 패가 이 장수가 될 때까지 뽑는다")]
+        [Tooltip("첫 패: 전투 시작(1턴) 때 패가 이 장수가 될 때까지 뽑는다")]
         [SerializeField, Min(0)] private int handSize = 5;
+
+        [Tooltip("2턴부터 플레이어 턴 시작마다 뽑는 장수")]
+        [SerializeField, Min(0)] private int drawPerTurn = 2;
+
+        [Tooltip("패 한도. 카드 효과로는 넘길 수 있고, 턴 종료 때 넘는 만큼 먼저 뽑은 카드부터 버린다")]
+        [SerializeField, Min(0)] private int handLimit = 6;
 
         public string StageId => string.IsNullOrEmpty(stageId) ? name : stageId;
         public string DisplayName => displayName;
@@ -68,7 +74,9 @@ namespace ProjectS.Presentation.Definitions
         public int PartySize => partySize;
         public int TurnLimit => turnLimit;
         public int SpMax => spMax;
-        public int HandSize => handSize;
+        public int InitialHand => handSize;
+        public int DrawPerTurn => drawPerTurn;
+        public int HandLimit => handLimit;
 
         /// <summary>배치 구역 안인지 (내부 좌표).</summary>
         public bool IsDeployable(GridCoord c)

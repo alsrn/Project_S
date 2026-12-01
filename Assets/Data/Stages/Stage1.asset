@@ -36,3 +36,5 @@ MonoBehaviour:
   turnLimit: 10
   spMax: 10
   handSize: 5
+  drawPerTurn: 2
+  handLimit: 6

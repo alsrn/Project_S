@@ -11,13 +11,13 @@ namespace ProjectS.Presentation.Battle
     /// HP 바: 밝은 칸 = 현재 HP, 어두운 칸 = 예약된 행동이 모두 실행된 뒤의 예상 HP 까지 줄어들 부분.
     /// 예상 위치가 현재 위치와 다르면 그 칸에 반투명 그림자를 둔다 (예상 장부, 5장).
     /// 연출이 재생 중이면(Overridden) 위치·투명도는 연출이 정한다.
+    /// 말 그림은 가져오기 설정의 PPU(64)대로 그린다 — 1타일 = 1유닛 (1.1). 그림이 없으면 색 원.
+    /// 도트 애니메이션(평타·피격·이동)은 정의 에셋의 프레임 묶음을 넘겨 그린다. 끝나면 말 그림(바라보는 방향)으로 돌아간다.
     /// </summary>
     public sealed class UnitView : MonoBehaviour
     {
         private const float BarWidth = 0.84f;
 
-        /// <summary>말 그림의 긴 변 (칸 = 1).</summary>
-        private const float ArtSize = 0.95f;
 
         private SpriteRenderer body;
         private SpriteRenderer ring;
@@ -30,6 +30,11 @@ namespace ProjectS.Presentation.Battle
         private float flash;
         private UnitDefinitionAsset asset;
         private bool hasArt;
+        private Sprite idle;
+        private SpriteClip clip;
+        private SpriteClip nextLoop;
+        private bool clipLoops;
+        private float clipTime;
 
         public UnitId Id { get; private set; }
         public Team Team { get; private set; }
@@ -58,7 +63,8 @@ namespace ProjectS.Presentation.Battle
                 : RuntimeSprites.Renderer("Ring", go.transform, RuntimeSprites.Circle, teamColor, 10, Vector3.zero, 0.95f);
             if (hasArt) view.ring.transform.localScale = new Vector3(0.8f, 0.3f, 1f);
             view.body = RuntimeSprites.Renderer("Body", go.transform, hasArt ? asset.BoardSprite : RuntimeSprites.Circle,
-                view.baseColor, 11, Vector3.zero, hasArt ? RuntimeSprites.FitScale(asset.BoardSprite, ArtSize) : 0.78f);
+                view.baseColor, 11, Vector3.zero, hasArt ? 1f : 0.78f);
+            view.idle = hasArt ? asset.BoardSprite : null;
             view.barBack = RuntimeSprites.Renderer("HpBack", go.transform, RuntimeSprites.Square, new Color(0, 0, 0, 0.8f), 12,
                 new Vector3(0, -0.42f, 0));
             view.barBack.transform.localScale = new Vector3(BarWidth + 0.04f, 0.12f, 1f);
@@ -74,6 +80,11 @@ namespace ProjectS.Presentation.Battle
         }
 
         public Vector3 WorldPosition => transform.position;
+
+        /// <summary>말 그림의 높이 (월드 유닛). 카메라가 '캐릭터가 화면의 몇 분의 1' 을 잴 때 쓴다.</summary>
+        public float ArtHeight => hasArt && idle != null ? idle.bounds.size.y : 1f;
+
+        public UnitAnimations Animations => asset != null ? asset.Animations : null;
 
         public void Apply(UnitDisplay u)
         {
@@ -132,9 +143,40 @@ namespace ProjectS.Presentation.Battle
                 ? new Vector2Int(Math.Sign(worldDelta.x), 0)
                 : new Vector2Int(0, Math.Sign(worldDelta.y));
             var sprite = asset.BoardFacing(dir);
-            if (sprite == null || sprite == body.sprite) return;
-            body.sprite = sprite;
-            body.transform.localScale = Vector3.one * RuntimeSprites.FitScale(sprite, ArtSize);
+            if (sprite == null) return;
+            idle = sprite;
+            if (clip == null) body.sprite = sprite;
+        }
+
+        /// <summary>한 번 재생하고 말 그림으로 돌아간다. 비어 있으면 아무것도 하지 않는다.</summary>
+        public void PlayOnce(SpriteClip once)
+        {
+            if (!hasArt || once == null || once.IsEmpty) return;
+            clip = once;
+            clipLoops = false;
+            nextLoop = null;
+            clipTime = 0f;
+        }
+
+        /// <summary>intro 를 한 번 재생한 뒤 loop 를 되풀이한다 (이동: 출발 → 지속). StopLoop 나 PlayOnce 로 끝낸다.</summary>
+        public void PlayLoop(SpriteClip loop, SpriteClip intro = null)
+        {
+            if (!hasArt || loop == null || loop.IsEmpty) return;
+            bool hasIntro = intro != null && !intro.IsEmpty;
+            clip = hasIntro ? intro : loop;
+            clipLoops = !hasIntro;
+            nextLoop = hasIntro ? loop : null;
+            clipTime = 0f;
+        }
+
+        public void StopLoop(SpriteClip outro = null)
+        {
+            if (outro != null && !outro.IsEmpty) PlayOnce(outro);
+            else
+            {
+                clip = null;
+                if (idle != null) body.sprite = idle;
+            }
         }
 
         public void SetAlpha(float alpha)
@@ -147,10 +189,36 @@ namespace ProjectS.Presentation.Battle
 
         private void Update()
         {
+            AnimateClip(Time.deltaTime);
             if (flash <= 0f) return;
             flash = Mathf.Max(0f, flash - Time.deltaTime * 4f);
             var c = Color.Lerp(baseColor, flashColor, flash);
             body.color = new Color(c.r, c.g, c.b, body.color.a);
+        }
+
+        private void AnimateClip(float dt)
+        {
+            if (clip == null) return;
+            clipTime += dt;
+            if (!clipLoops && clipTime >= clip.Duration)
+            {
+                if (nextLoop != null)
+                {
+                    clip = nextLoop;
+                    nextLoop = null;
+                    clipLoops = true;
+                    clipTime = 0f;
+                }
+                else
+                {
+                    clip = null;
+                    if (idle != null) body.sprite = idle;
+                    return;
+                }
+            }
+
+            var frame = clip.Frame(clipTime, clipLoops);
+            if (frame != null) body.sprite = frame;
         }
 
         private void OnDestroy()

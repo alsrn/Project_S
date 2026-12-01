@@ -10,13 +10,20 @@ namespace ProjectS.Core.Actions
     /// </summary>
     public sealed class TurnEndAction : ActionDefinition
     {
+        private readonly BattleRules rules;
+
+        public TurnEndAction(BattleRules rules = null)
+        {
+            this.rules = rules ?? BattleRules.Default;
+        }
+
         public override string Name => "턴 종료";
         public override ActionCategory Category => ActionCategory.System;
 
         public override Judgement Judge(JudgeContext context, ActionArgs args) =>
             context.State.Turn.ActiveTeam == args.Team ? Judgement.Ok : Judgement.Fail($"지금은 {args.Team} 의 턴이 아닙니다");
 
-        public override void Execute(RuleContext ctx, ActionArgs args) => TurnManager.EndTurn(ctx, args.Team);
+        public override void Execute(RuleContext ctx, ActionArgs args) => TurnManager.EndTurn(ctx, args.Team, rules);
     }
 
     public sealed class TurnStartAction : ActionDefinition
@@ -39,8 +46,8 @@ namespace ProjectS.Core.Actions
 
     public static class TurnActions
     {
-        public static ActionRequest EndRequest(Team team) =>
-            new ActionRequest(new TurnEndAction(), new ActionArgs(ActionSource.System, team, UnitId.None));
+        public static ActionRequest EndRequest(Team team, BattleRules rules = null) =>
+            new ActionRequest(new TurnEndAction(rules), new ActionArgs(ActionSource.System, team, UnitId.None));
 
         public static ActionRequest StartRequest(Team team, BattleRules rules = null) =>
             new ActionRequest(new TurnStartAction(rules), new ActionArgs(ActionSource.System, team, UnitId.None));

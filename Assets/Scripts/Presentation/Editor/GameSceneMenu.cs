@@ -35,6 +35,26 @@ namespace ProjectS.Presentation.Editor
             Build();
         }
 
+        /// <summary>
+        /// 배치 모드용: 게임 씬에서 시험용으로 꺼낸 오브젝트(말·타일 그림)를 지운다. 사용자가 씬에 직접 만든 다른 것은 건드리지 않는다.
+        /// Unity.exe -batchmode -quit -executeMethod ProjectS.Presentation.Editor.GameSceneMenu.RemoveTestObjectsBatch
+        /// </summary>
+        public static void RemoveTestObjectsBatch()
+        {
+            var names = new[] { "Lian_Board", "Clare_Board", "Ader_Board", "Tile_Dirt", "Tile_Grass", "Tile_Stone", "Tile_Steel" };
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            int removed = 0;
+            foreach (var go in scene.GetRootGameObjects())
+                if (names.Contains(go.name))
+                {
+                    Object.DestroyImmediate(go);
+                    removed++;
+                }
+
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log($"[게임 씬] 시험용 오브젝트 {removed}개를 지웠습니다.");
+        }
+
         /// <summary>배치 모드용: Unity.exe -batchmode -quit -executeMethod ProjectS.Presentation.Editor.GameSceneMenu.BuildBatch</summary>
         public static void BuildBatch() => Build();
 

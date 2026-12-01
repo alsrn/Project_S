@@ -16,6 +16,20 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("위쪽 가운데 턴 표시 패널 (turn)")] public Sprite battleTurnPanel;
         [Tooltip("유닛 정보 패널 — 왼쪽 밝은 칸에 초상화 (chr_info)")] public Sprite battleUnitPanel;
         [Tooltip("글자 있는 버튼: 턴 종료 (turn_end)")] public Sprite battleEndTurnButton;
+        [Tooltip("메뉴 버튼 (menu)")] public Sprite battleMenuButton;
+        [Tooltip("SP 한 칸 — 찬 것 (cost)")] public Sprite spFull;
+        [Tooltip("SP 한 칸 — 빈 것 (cost_empty)")] public Sprite spEmpty;
+        [Tooltip("이동 확정 안내 (enter_keyboard)")] public Sprite enterKey;
+
+        [Header("타이틀")]
+        [Tooltip("배경 (background)")] public Sprite titleBackground;
+        [Tooltip("배경 위 그림 (spaceship)")] public Sprite titleShip;
+        [Tooltip("제목 글자 (title_text)")] public Sprite titleLogo;
+        [Tooltip("글자 그림: 시작 (start)")] public Sprite titleStart;
+        [Tooltip("글자 그림: 불러오기 (load)")] public Sprite titleLoad;
+        [Tooltip("글자 그림: 옵션 (option)")] public Sprite titleOption;
+        [Tooltip("글자 그림: 끝내기 (exit)")] public Sprite titleExit;
+        [Tooltip("메뉴 고른 표시 (select)")] public Sprite titleSelect;
 
         [Header("스테이지 선택·편성·배치")]
         [Tooltip("제목 그림 (STAGE SELECT)")] public Sprite stageSelectTitle;
@@ -23,10 +37,18 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("스테이지 버튼 배경 — 고른 것 (stage_select)")] public Sprite stageButtonSelected;
         [Tooltip("글자 있는 버튼: 전투 시작 (battle_start)")] public Sprite battleStartButton;
         [Tooltip("글자 있는 버튼: 확인 (confirm)")] public Sprite confirmButton;
+        [Tooltip("글자 있는 버튼: 덱 변경 (deck_change)")] public Sprite deckChangeButton;
+        [Tooltip("뒤로 화살표 (back)")] public Sprite backButton;
+        [Tooltip("출격 대기: 스테이지 목표 패널 (stage_target)")] public Sprite briefingTargetPanel;
+        [Tooltip("출격 대기: 몹 정보 패널 (mob_info)")] public Sprite briefingMobPanel;
+        [Tooltip("출격 대기: 맵 정보 패널 (map_info)")] public Sprite briefingMapPanel;
 
         [Header("결산")]
         [Tooltip("승리 제목 그림 (victory)")] public Sprite victoryTitle;
         [Tooltip("글자 있는 버튼: 홈으로 (go_home)")] public Sprite homeButton;
         [Tooltip("글자 있는 버튼: 다음 전투 (next_battle)")] public Sprite nextBattleButton;
+        [Tooltip("패배 제목 그림 (defeat)")] public Sprite defeatTitle;
+        [Tooltip("패배 장식 (defeat_kazari)")] public Sprite defeatDecor;
+        [Tooltip("글자 있는 버튼: 다시 도전 (retry)")] public Sprite retryButton;
     }
 }

@@ -60,6 +60,7 @@ namespace ProjectS.Presentation.Battle
         public event Action<CardId> CardClicked;
         public event Action EndTurnClicked;
         public event Action ContinueClicked;
+        public event Action MenuClicked;
 
         private RectTransform root;
         private Camera cam;
@@ -72,6 +73,10 @@ namespace ProjectS.Presentation.Battle
         private Image infoPanel;
         private Image infoPortrait;
         private UiSkinAsset skin;
+        private RectTransform spIcons;
+        private readonly List<Image> spSlots = new List<Image>();
+        private RectTransform moveHint;
+        private Image menuPanel;
         private Text toastText;
         private float toastTime;
         private RectTransform handRow;
@@ -118,11 +123,20 @@ namespace ProjectS.Presentation.Battle
             turnText = UiKit.Label(turnPanel, "", 28, TextAnchor.MiddleCenter, UiKit.AccentColor);
             turnText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20, 18), new Vector2(-20, -10));
 
-            // 오른쪽 위: SP
+            // 오른쪽 위: 메뉴 버튼, 그 왼쪽에 SP (그림이 있으면 칸 아이콘, 없으면 글자)
+            var menu = UiKit.ImageButton(root, skin.battleMenuButton, "≡", () => MenuClicked?.Invoke(), 30);
+            ((RectTransform)menu.transform).PlaceAt(new Vector2(1, 1), new Vector2(-12, -12), new Vector2(70, 70));
             var spPanel = UiKit.Panel("Sp", root, UiKit.PanelColor).rectTransform
-                .PlaceAt(new Vector2(1, 1), new Vector2(-12, -12), new Vector2(260, 70));
-            spText = UiKit.Label(spPanel, "", 30, TextAnchor.MiddleCenter);
-            spText.rectTransform.Fill();
+                .PlaceAt(new Vector2(1, 1), new Vector2(-92, -12), new Vector2(360, 70));
+            spText = UiKit.Label(spPanel, "", 26, TextAnchor.MiddleLeft);
+            spText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 0), Vector2.zero);
+            spIcons = UiKit.Rect("SpIcons", spPanel).Place(Vector2.zero, Vector2.one, new Vector2(70, 10), new Vector2(-10, -10));
+            var spLayout = spIcons.gameObject.AddComponent<HorizontalLayoutGroup>();
+            spLayout.spacing = 3;
+            spLayout.childAlignment = TextAnchor.MiddleLeft;
+            spLayout.childControlWidth = false;
+            spLayout.childControlHeight = false;
+            spLayout.childForceExpandWidth = false;
 
             // 오른쪽: Queue (디버그용)
             var queue = queuePanel = UiKit.Panel("Queue", root, UiKit.PanelColor).rectTransform
@@ -155,6 +169,16 @@ namespace ProjectS.Presentation.Battle
             endTurn = UiKit.ImageButton(hand, skin.battleEndTurnButton, "턴 종료", () => EndTurnClicked?.Invoke(), 26);
             ((RectTransform)endTurn.transform).PlaceAt(new Vector2(1, 0), new Vector2(-16, 50), new Vector2(240, 124));
 
+            // 이동 확정 안내 (경유지를 찍는 동안)
+            moveHint = UiKit.Rect("MoveHint", root).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 296), new Vector2(620, 48));
+            var hintBack = UiKit.Panel("Back", moveHint, UiKit.PanelColor);
+            hintBack.rectTransform.Fill();
+            var hintKey = UiKit.Picture(moveHint, skin.enterKey, Color.clear);
+            hintKey.rectTransform.Place(Vector2.zero, new Vector2(0, 1), new Vector2(8, 4), new Vector2(72, -4));
+            var hintText = UiKit.Label(moveHint, "Enter · 마지막 칸 다시 클릭: 이동   우클릭: 경유지 취소", 19, TextAnchor.MiddleLeft);
+            hintText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(80, 0), new Vector2(-10, 0));
+            moveHint.gameObject.SetActive(false);
+
             toastText = UiKit.Label(root, "", 22, TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.6f));
             toastText.rectTransform.PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 250), new Vector2(1000, 40));
 
@@ -179,7 +203,44 @@ namespace ProjectS.Presentation.Battle
             var retry = UiKit.Button(resultPanel.transform, "결산", () => ContinueClicked?.Invoke(), 28);
             ((RectTransform)retry.transform).PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, -80), new Vector2(260, 80));
             resultPanel.gameObject.SetActive(false);
+
+            // 메뉴 (설정·포기 예정 — 지금은 비어 있음)
+            menuPanel = UiKit.Panel("Menu", root, new Color(0, 0, 0, 0.6f));
+            menuPanel.rectTransform.Fill();
+            var box = UiKit.Panel("Box", menuPanel.transform, UiKit.PanelColor).rectTransform
+                .PlaceAt(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520, 300));
+            UiKit.Label(box, "메뉴\n<size=20><color=#a0a6b0>설정 · 포기 (준비 중)</color></size>", 34, TextAnchor.UpperCenter)
+                .rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20, 100), new Vector2(-20, -30));
+            var close = UiKit.Button(box, "닫기", () => ShowMenu(false), 24);
+            ((RectTransform)close.transform).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 30), new Vector2(200, 64));
+            menuPanel.gameObject.SetActive(false);
         }
+
+        public void ShowMenu(bool shown) => menuPanel.gameObject.SetActive(shown);
+
+        /// <summary>SP: 그림이 있으면 최대치만큼 칸을 그려 쓸 수 있는 만큼 채운다, 없으면 글자.</summary>
+        public void SetSp(int available, int max)
+        {
+            bool icons = skin.spFull != null && skin.spEmpty != null && max > 0;
+            spIcons.gameObject.SetActive(icons);
+            spText.text = icons ? $"SP {available}" : $"SP {available} / {max}";
+            if (!icons) return;
+            while (spSlots.Count < max)
+            {
+                var slot = UiKit.Picture(spIcons, null, Color.white);
+                slot.rectTransform.sizeDelta = new Vector2(24, 44);
+                slot.preserveAspect = true;
+                spSlots.Add(slot);
+            }
+
+            for (int i = 0; i < spSlots.Count; i++)
+            {
+                spSlots[i].gameObject.SetActive(i < max);
+                spSlots[i].sprite = i < available ? skin.spFull : skin.spEmpty;
+            }
+        }
+
+        public void SetMoveHint(bool shown) => moveHint.gameObject.SetActive(shown);
 
         // ---------------- 값 넣기 ----------------
 
@@ -187,7 +248,7 @@ namespace ProjectS.Presentation.Battle
         {
             stageText.text = stage;
             turnText.text = turn;
-            spText.text = sp;
+            if (!string.IsNullOrEmpty(sp)) spText.text = sp;
         }
 
         public void SetQueue(IEnumerable<string> lines)

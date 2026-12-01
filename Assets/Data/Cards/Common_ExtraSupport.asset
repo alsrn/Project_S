@@ -35,4 +35,4 @@ MonoBehaviour:
   description: "\uCE74\uB4DC 2\uC7A5 \uBF51\uAE30"
   ultimate: 0
   cutscene: {fileID: 0}
-  art: {fileID: 0}
+  art: {fileID: 21300000, guid: 645d06c74e5af6349bc74a9d49cb4fed, type: 3}

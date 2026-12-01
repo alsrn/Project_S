@@ -9,7 +9,9 @@ namespace ProjectS.Presentation.Flow
 {
     public enum FlowPhase
     {
+        Title,
         StageSelect,
+        Briefing,
         Party,
         Deck,
         Placement,
@@ -18,7 +20,8 @@ namespace ProjectS.Presentation.Flow
     }
 
     /// <summary>
-    /// 현재 진행 단계의 소유자 (설계서 1.2 StageFlowController): 스테이지 선택 → 캐릭터 편성 → 공용 덱 편성 → 배치 → 전투 → 결산.
+    /// 현재 진행 단계의 소유자 (설계서 1.2 StageFlowController):
+    /// 타이틀 → 스테이지 선택 → 출격 대기(⇄ 캐릭터 변경, 덱 변경) → 배치 → 전투 → 결산.
     /// 화면은 한 번에 하나만 둔다. 승패 판정은 하지 않는다 — 전투의 StageRuleEvaluator 결과를 받아 단계만 바꾼다.
     /// 발견 기록과 깬 스테이지는 결산으로 넘어갈 때 저장한다 (6.2, 6.3).
     /// </summary>
@@ -51,14 +54,25 @@ namespace ProjectS.Presentation.Flow
 
         // ---------------- 단계 ----------------
 
+        public void ShowTitle()
+        {
+            var screen = TitleScreen.Create(catalog.UiSkin);
+            screen.Started += ShowStageSelect;
+            Switch(FlowPhase.Title, screen.gameObject);
+        }
+
         public void ShowStageSelect()
         {
             var screen = StageSelectScreen.Create(catalog, save);
             screen.StageChosen += index =>
             {
+                if (index != stageIndex) placements.Clear();
                 stageIndex = index;
-                ShowParty();
+                if (party.Count == 0) party = DefaultParty().ToList();
+                if (commonDeck.Count == 0) commonDeck = DefaultCommonDeck();
+                ShowBriefing();
             };
+            screen.ToTitle += ShowTitle;
             screen.ResetRequested += () =>
             {
                 save.Reset();
@@ -67,39 +81,59 @@ namespace ProjectS.Presentation.Flow
             Switch(FlowPhase.StageSelect, screen.gameObject);
         }
 
+        /// <summary>출격 대기: 지금 편성을 보여 주고 캐릭터 변경·덱 변경 화면을 다녀온다.</summary>
+        private void ShowBriefing()
+        {
+            int deckSize = party.Sum(u => u.Cards.Where(c => c != null).Sum(c => c.CopiesInDeck)) + commonDeck.Values.Sum();
+            var screen = BriefingScreen.Create(Stage, party, deckSize, catalog.UiSkin);
+            screen.Back += ShowStageSelect;
+            screen.ChangeCharacters += ShowParty;
+            screen.ChangeDeck += ShowDeck;
+            screen.StartBattle += ShowPlacement;
+            Switch(FlowPhase.Briefing, screen.gameObject);
+        }
+
         private void ShowParty()
         {
-            var initial = party.Count > 0 ? party : DefaultParty();
-            var screen = PartyScreen.Create(catalog, stageIndex, initial);
-            screen.Back += ShowStageSelect;
+            var screen = PartyScreen.Create(catalog, stageIndex, party);
+            screen.Back += ShowBriefing;
             screen.Confirmed += picked =>
             {
+                if (!picked.SequenceEqual(party)) placements.Clear();
                 party = picked;
-                placements = AutoPlacements(Stage, party.Count).ToList();
-                ShowDeck();
+                Remember();
+                ShowBriefing();
             };
             Switch(FlowPhase.Party, screen.gameObject);
         }
 
         private void ShowDeck()
         {
-            var screen = DeckScreen.Create(catalog, party, card =>
-                commonDeck.TryGetValue(card, out int n) ? n : save.LastCommonCount(card.DefinitionId) ?? card.CopiesInDeck);
-            screen.Back += ShowParty;
+            var screen = DeckScreen.Create(catalog, party, card => commonDeck.TryGetValue(card, out int n) ? n : 0);
+            screen.Back += ShowBriefing;
             screen.Confirmed += counts =>
             {
                 commonDeck = counts;
-                save.RememberSelection(party.Select(p => p.DefinitionId), counts.Select(p => new KeyValuePair<string, int>(p.Key.DefinitionId, p.Value)));
-                ShowPlacement();
+                Remember();
+                ShowBriefing();
             };
             Switch(FlowPhase.Deck, screen.gameObject);
         }
+
+        private void Remember() =>
+            save.RememberSelection(party.Select(p => p.DefinitionId),
+                commonDeck.Select(p => new KeyValuePair<string, int>(p.Key.DefinitionId, p.Value)));
+
+        /// <summary>공용 덱 기본값: 마지막 편성(저장), 없으면 카드 정의의 장 수.</summary>
+        private Dictionary<CardDefinitionAsset, int> DefaultCommonDeck() =>
+            catalog.CommonCards.Where(c => c != null).Distinct()
+                .ToDictionary(c => c, c => Mathf.Clamp(save.LastCommonCount(c.DefinitionId) ?? c.CopiesInDeck, 0, DeckScreen.MaxCopies));
 
         private void ShowPlacement()
         {
             if (placements.Count != party.Count) placements = AutoPlacements(Stage, party.Count).ToList();
             var screen = PlacementScreen.Create(Stage, party, placements, rig, catalog.UiSkin);
-            screen.Back += ShowDeck;
+            screen.Back += ShowBriefing;
             screen.Confirmed += chosen =>
             {
                 placements = chosen;
@@ -140,7 +174,8 @@ namespace ProjectS.Presentation.Flow
 
                 stageIndex++;
                 placements.Clear();
-                ShowParty();
+                party = DefaultParty().ToList();
+                ShowBriefing();
             };
             screen.ToStageSelect += ShowStageSelect;
             Switch(FlowPhase.Settlement, screen.gameObject);
@@ -151,7 +186,7 @@ namespace ProjectS.Presentation.Flow
         {
             stageIndex = Mathf.Clamp(stage, 0, catalog.Stages.Count - 1);
             party = DefaultParty().ToList();
-            commonDeck = catalog.CommonCards.Where(c => c != null).ToDictionary(c => c, c => c.CopiesInDeck);
+            commonDeck = DefaultCommonDeck();
             placements = AutoPlacements(Stage, party.Count).ToList();
             StartBattle();
         }

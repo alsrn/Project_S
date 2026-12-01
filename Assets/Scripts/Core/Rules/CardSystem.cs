@@ -10,7 +10,8 @@ namespace ProjectS.Core.Rules
     /// 문 1: ConsumeReserved — 실행되어 사용이 확정될 때 예약 구역 → 버린 카드.
     ///   Draw — 덱 맨 위 → 패. 덱이 비면 버린 더미를 실행 맥락의 무작위로 섞어 덱으로 (섞은 순서대로 기록되므로 문 2 가 그대로 재현한다).
     /// 문 2: WriteMove — 이전 구역이 장부와 같을 때만 옮긴다. 옮긴 카드는 그 구역의 맨 뒤에 붙는다.
-    /// 덱 순서는 비공개 정보다 (6.3). TODO(9.2 [미정]): 패 한도.
+    ///   DiscardExcess — 패 한도를 넘는 만큼 먼저 뽑은 카드(패의 앞쪽)부터 버린 카드로.
+    /// 덱 순서는 비공개 정보다 (6.3). 패의 순서는 들어온 순서다 (예약이 풀려 돌아온 카드는 맨 뒤).
     /// </summary>
     public static class CardSystem
     {
@@ -55,6 +56,15 @@ namespace ProjectS.Core.Rules
             }
 
             return drawn;
+        }
+
+        /// <summary>패가 limit 장을 넘으면 넘는 만큼 먼저 뽑은 카드부터 버린다. 버린 장수를 돌려준다.</summary>
+        public static int DiscardExcess(RuleContext ctx, int limit)
+        {
+            var hand = new List<CardId>(ctx.State.Cards.Zone(CardZone.Hand));
+            int excess = hand.Count - limit;
+            for (int i = 0; i < excess; i++) ctx.Emit(new CardMoved(hand[i], CardZone.Hand, CardZone.Discard));
+            return excess > 0 ? excess : 0;
         }
 
         private static void ShuffleDiscardIntoDeck(RuleContext ctx)

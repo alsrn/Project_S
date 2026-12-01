@@ -33,7 +33,8 @@ namespace ProjectS.Presentation.Battle
     /// 전투 화면 하나 (1.2 의 '전투' 단계). 입력을 받아 요청을 만들고, 표시 창구 값으로 전장·UI 를 그린다.
     ///
     /// 조작:
-    /// - 아군 말 클릭 = 선택. 파란 칸 = 갈 수 있는 칸 (예상 장부 기준, 8.1). 칸에 마우스를 올리면 경로가 보이고, 클릭하면 그 경로로 이동 요청.
+    /// - 아군 말 클릭 = 선택. 파란 칸 = 갈 수 있는 칸 (예상 장부 기준, 8.1).
+    ///   칸을 클릭할 때마다 경유지가 늘고(구간마다 최단 경로), 마지막 칸을 다시 클릭하거나 Enter 로 이동 요청. 오른쪽 클릭 = 마지막 경유지 취소.
     /// - 카드 클릭 = 카드 고르기. 주황 칸 = 거리 조건, 빨간 칸 = 고를 수 있는 대상. 대상을 다 고르면 바로 요청한다 (4.6).
     ///   '자기 자신' 단계는 자동으로 고른다. 경로 단계는 목적지를 클릭한다.
     /// - 오른쪽 클릭·Esc = 카드 취소 / 선택 해제. Tab = 다음 아군. 적 말 클릭 = 정보 보기.
@@ -62,6 +63,11 @@ namespace ProjectS.Presentation.Battle
         private readonly List<TargetRef> chosen = new List<TargetRef>();
         private GridCoord? hovered;
         private float handRefresh;
+        private readonly List<GridCoord> waypoints = new List<GridCoord>();
+        private Team? pendingTurnFocus = Team.Player;
+
+        /// <summary>유닛을 고르면 보이는 반경 (칸).</summary>
+        private const float SelectRadius = 10f;
 
         public BattleSession Session => session;
 
@@ -93,17 +99,28 @@ namespace ProjectS.Presentation.Battle
             hud.SetQueueVisible(showQueue);
 
             var log = new UnityBattleLog();
-            presenter = new BoardPresenter(board, hud, built, rig.Shake);
+            presenter = new BoardPresenter(board, hud, built, rig);
             watchdog = new BoundaryWatchdog(presenter, log) { MaxSeconds = 15f };
             session = new BattleSession(built, watchdog, log);
             session.Manager.RequestRejected += n =>
             {
                 if (n.Request.Args.Source == ActionSource.Player) hud.Toast(n.Reason);
             };
+            session.Manager.ActionFinished += n =>
+            {
+                // 실행 직전 다시 확인(Revalidate)에서 거부되면 기본 문구만 띄운다 (CLAUDE.md 「v3 반영 전 변경」)
+                if (n.Action.Status == ActionStatus.Failed && n.Action.Args.Source == ActionSource.Player)
+                    hud.Toast(n.Action.Definition.Category == ActionCategory.Move ? "이곳으로 이동할 수 없습니다"
+                        : n.Action.Definition is CardActionDefinition c && c.Card.Skill.Effects.OfType<DamageEffect>().Any() ? "대상을 공격할 수 없습니다"
+                        : "카드를 사용할 수 없습니다");
+                foreach (var turn in n.AppliedChanges.OfType<TurnChanged>()) pendingTurnFocus = turn.TeamAfter;
+            };
+            hud.MenuClicked += () => hud.ShowMenu(true);
 
             rig.Fit(built.Stage.Width, built.Stage.Height);
 
             selected = built.Party.FirstOrDefault();
+            pendingTurnFocus = Team.Player;
             discoveriesAtStart = launch.DiscoveredMapObjects.Count + launch.DiscoveredPassives.Count;
             session.Begin();
         }
@@ -145,6 +162,12 @@ namespace ProjectS.Presentation.Battle
             if (armed.IsValid && !session.Hand().Contains(armed)) Disarm();
             if (selected.IsValid && snapshot.TryGetUnit(selected, out var sel) && sel.IsDefeated) selected = UnitId.None;
 
+            if (pendingTurnFocus.HasValue && !presenter.IsPlaying)
+            {
+                FocusTeam(pendingTurnFocus.Value);
+                pendingTurnFocus = null;
+            }
+
             if (!session.IsOver) HandleInput(snapshot, projected);
             board.SetMarks(session.IsOver ? null : Marks(snapshot, projected));
 
@@ -159,8 +182,15 @@ namespace ProjectS.Presentation.Battle
             var keyboard = Keyboard.current;
             if (keyboard != null)
             {
-                if (keyboard.escapeKey.wasPressedThisFrame) Cancel();
+                if (keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    if (waypoints.Count > 0) waypoints.Clear();
+                    else Cancel();
+                }
+
                 if (keyboard.tabKey.wasPressedThisFrame) CycleAlly(snapshot);
+                if ((keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame) && waypoints.Count > 0)
+                    ConfirmMove(projected);
             }
 
             hovered = null;
@@ -173,7 +203,11 @@ namespace ProjectS.Presentation.Battle
             }
 
             board.SetHover(hovered);
-            if (mouse.rightButton.wasPressedThisFrame) Cancel();
+            if (mouse.rightButton.wasPressedThisFrame)
+            {
+                if (waypoints.Count > 0) waypoints.RemoveAt(waypoints.Count - 1);
+                else Cancel();
+            }
             if (overUi || !hovered.HasValue || !mouse.leftButton.wasPressedThisFrame) return;
 
             if (armed.IsValid) PickTarget(hovered.Value, snapshot, projected);
@@ -182,24 +216,96 @@ namespace ProjectS.Presentation.Battle
 
         private void ClickBoard(GridCoord c, DisplaySnapshot snapshot, ProjectedState projected)
         {
-            var unit = UnitAt(snapshot, c, includeExpectedDefeat: false);
-            if (unit.IsValid)
-            {
-                selected = unit;
-                return;
-            }
-
             if (IsMovable(selected, snapshot) && session.IsPlayerTurn(projected))
             {
-                var path = session.Move.SuggestPath(projected, selected, c);
-                if (path != null && session.Move.Reachable(projected, selected).ContainsKey(c))
+                if (waypoints.Count > 0 && waypoints[waypoints.Count - 1] == c)
                 {
-                    session.Manager.Submit(MoveActionDefinition.Request(selected, Team.Player, path, session.Rules));
+                    ConfirmMove(projected);
+                    return;
+                }
+
+                if (PlanReach(projected).ContainsKey(c))
+                {
+                    waypoints.Add(c);
                     return;
                 }
             }
 
-            selected = UnitId.None;
+            var unit = UnitAt(snapshot, c, includeExpectedDefeat: false);
+            if (unit.IsValid)
+            {
+                Select(unit);
+                return;
+            }
+
+            if (waypoints.Count > 0) hud.Toast("그 칸으로는 갈 수 없습니다");
+            else Select(UnitId.None);
+        }
+
+        /// <summary>고른 유닛이 바뀌면 경유지를 지우고, 그 유닛을 화면 가운데로 (반경 약 10칸, CLAUDE.md 카메라 연출 기준).</summary>
+        private void Select(UnitId unit, bool focus = true)
+        {
+            if (unit != selected) waypoints.Clear();
+            selected = unit;
+            if (focus && unit.IsValid && board.Unit(unit) is { } view && view.Visible) rig.Frame(view.WorldPosition, SelectRadius);
+        }
+
+        /// <summary>다음 경유지로 고를 수 있는 칸: 마지막 경유지(없으면 지금 칸)에서 남은 예산으로 닿아 멈출 수 있는 칸.</summary>
+        private Dictionary<GridCoord, int> PlanReach(ProjectedState projected)
+        {
+            if (waypoints.Count == 0) return session.Move.Reachable(projected, selected);
+            var sofar = session.Move.SuggestPathVia(projected, selected, waypoints);
+            if (sofar == null)
+            {
+                waypoints.Clear();
+                return session.Move.Reachable(projected, selected);
+            }
+
+            return session.Move.ReachableAfter(projected, selected, waypoints[waypoints.Count - 1], sofar.Count);
+        }
+
+        private void ConfirmMove(ProjectedState projected)
+        {
+            var path = session.Move.SuggestPathVia(projected, selected, waypoints);
+            waypoints.Clear();
+            if (path == null)
+            {
+                hud.Toast("그 경로로는 갈 수 없습니다");
+                return;
+            }
+
+            session.Manager.Submit(MoveActionDefinition.Request(selected, Team.Player, path, session.Rules));
+        }
+
+        /// <summary>
+        /// 턴 시작 카메라: 그 진영 유닛들의 가운데로 줌인 — 한 유닛만 멀면 가까운 쪽 무리의 가운데, 모두 흩어져 있으면 1번 유닛.
+        /// 줌은 캐릭터 하나가 화면 세로의 약 1/4.5 (CLAUDE.md 카메라 연출 기준). '멀다' = 8칸 넘게 [임시값].
+        /// </summary>
+        private void FocusTeam(Team team)
+        {
+            var order = team == Team.Player ? built.Party : built.Enemies;
+            var views = order.Select(board.Unit).Where(v => v != null && v.Visible).ToList();
+            if (views.Count == 0) return;
+            var center = ClusterCenter(views.Select(v => v.WorldPosition).ToList(), 8f);
+            float height = views.Average(v => v.ArtHeight);
+            rig.Frame(center, Mathf.Max(4f, height * 4.5f / 2f));
+        }
+
+        /// <summary>서로 far 안으로 이어지는 가장 큰 무리의 가운데. 같으면 앞 순서 유닛이 든 무리, 모두 혼자면 첫 유닛.</summary>
+        private static Vector3 ClusterCenter(List<Vector3> points, float far)
+        {
+            var group = new int[points.Count];
+            for (int i = 0; i < group.Length; i++) group[i] = i;
+            int Find(int i) => group[i] == i ? i : group[i] = Find(group[i]);
+            for (int i = 0; i < points.Count; i++)
+            for (int j = i + 1; j < points.Count; j++)
+                if (Vector2.Distance(points[i], points[j]) <= far) group[Find(j)] = Find(i);
+
+            var best = Enumerable.Range(0, points.Count).GroupBy(Find)
+                .OrderByDescending(g => g.Count()).ThenBy(g => g.Min()).First().ToList();
+            var sum = Vector3.zero;
+            foreach (int i in best) sum += points[i];
+            return sum / best.Count;
         }
 
         private void OnCardClicked(CardId card)
@@ -215,7 +321,8 @@ namespace ProjectS.Presentation.Battle
             if (!session.TryGetCard(projected.State, card, out var action, out var caster)) return;
             armed = card;
             chosen.Clear();
-            if (caster.IsValid) selected = caster;
+            waypoints.Clear();
+            if (caster.IsValid) Select(caster);
             AutoPickSelf(action, caster);
             if (chosen.Count >= action.Card.Skill.Steps.Count) SubmitCard(action, caster);
         }
@@ -286,7 +393,7 @@ namespace ProjectS.Presentation.Battle
         private void Cancel()
         {
             if (armed.IsValid) Disarm();
-            else selected = UnitId.None;
+            else Select(UnitId.None);
         }
 
         private void Disarm()
@@ -300,8 +407,7 @@ namespace ProjectS.Presentation.Battle
             var alive = built.Party.Where(id => snapshot.TryGetUnit(id, out var u) && !u.IsDefeated).ToList();
             if (alive.Count == 0) return;
             int index = alive.IndexOf(selected);
-            selected = alive[(index + 1) % alive.Count];
-            if (board.Unit(selected) is { } view) rig.Focus(view.WorldPosition);
+            Select(alive[(index + 1) % alive.Count]);
         }
 
         // ---------------- 후보 ----------------
@@ -379,13 +485,16 @@ namespace ProjectS.Presentation.Battle
             }
 
             if (!IsMovable(selected, snapshot)) return marks;
-            var reach = session.Move.Reachable(projected, selected);
+            var reach = PlanReach(projected);
             foreach (var c in reach.Keys) marks[c] = TileMark.Reach;
-            if (hovered.HasValue && reach.ContainsKey(hovered.Value))
+            var planned = waypoints.ToList();
+            if (hovered.HasValue && reach.ContainsKey(hovered.Value)) planned.Add(hovered.Value);
+            if (planned.Count > 0)
             {
-                var path = session.Move.SuggestPath(projected, selected, hovered.Value);
+                var path = session.Move.SuggestPathVia(projected, selected, planned);
                 if (path != null)
                     foreach (var c in path) marks[c] = TileMark.Path;
+                foreach (var c in waypoints) marks[c] = TileMark.Chosen;
             }
 
             return marks;
@@ -402,7 +511,9 @@ namespace ProjectS.Presentation.Battle
             string limit = stage.TurnLimit > 0 ? $" / {stage.TurnLimit}" : "";
             hud.SetTop($"<size=28><b>{stage.DisplayName}</b></size>\n<color=#a0a6b0>{stage.Mission}</color>",
                 $"턴 {turn.TurnNumber}{limit} · {(turn.ActiveTeam == Team.Player ? "플레이어 턴" : "적 턴")}",
-                $"SP {sp.Available} / {stage.SpMax}");
+                "");
+            hud.SetSp(sp.Available, stage.SpMax);
+            hud.SetMoveHint(waypoints.Count > 0);
 
             bool playerTurn = session.IsPlayerTurn(projected) && !session.IsOver;
             hud.SetEndTurn(playerTurn, playerTurn ? "턴 종료" : "적 턴");

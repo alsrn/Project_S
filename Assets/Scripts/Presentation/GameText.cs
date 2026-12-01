@@ -24,6 +24,13 @@ namespace ProjectS.Presentation
 
         public static string Passive(string id) => Passives.TryGetValue(id, out var name) ? name : id;
 
+        public static string Grade(ProjectS.Core.State.UnitGrade grade) => grade switch
+        {
+            ProjectS.Core.State.UnitGrade.Elite => "정예",
+            ProjectS.Core.State.UnitGrade.Boss => "보스",
+            _ => "일반",
+        };
+
         /// <summary>카드가 거는 능력치 증감은 효과 내용("공격력 +70")으로, 재사용 대기 표식은 "재사용 대기"로 보인다.</summary>
         public static string Status(string id, PassiveCatalog catalog = null)
         {

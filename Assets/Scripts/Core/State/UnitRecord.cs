@@ -18,8 +18,12 @@ namespace ProjectS.Core.State
         public readonly int AttackAreaSize;
         public readonly int MoveBudget;
 
-        public UnitStats(Fixed maxHp, Fixed attack, Fixed defense, int attackAreaSize, int moveBudget)
+        /// <summary>적 등급 (일반·정예·보스). 등급에 따라 다르게 듣는 효과가 쓴다 (서류처리 등). 아군은 일반.</summary>
+        public readonly UnitGrade Grade;
+
+        public UnitStats(Fixed maxHp, Fixed attack, Fixed defense, int attackAreaSize, int moveBudget, UnitGrade grade = UnitGrade.Normal)
         {
+            Grade = grade;
             if (attackAreaSize < 1) throw new ArgumentOutOfRangeException(nameof(attackAreaSize), "공격 범위는 1 이상");
             if (moveBudget < 0) throw new ArgumentOutOfRangeException(nameof(moveBudget), "이동 칸 수는 0 이상");
             MaxHp = maxHp;
@@ -28,6 +32,14 @@ namespace ProjectS.Core.State
             AttackAreaSize = attackAreaSize;
             MoveBudget = moveBudget;
         }
+    }
+
+    /// <summary>적 등급 (CLAUDE.md 「v3 반영 전 변경」).</summary>
+    public enum UnitGrade
+    {
+        Normal,
+        Elite,
+        Boss,
     }
 
     /// <summary>

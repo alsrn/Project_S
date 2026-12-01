@@ -95,6 +95,7 @@ namespace ProjectS.Presentation.Flow
     {
         public event Action<int> StageChosen;
         public event Action ResetRequested;
+        public event Action ToTitle;
 
         public static StageSelectScreen Create(GameCatalogAsset catalog, SaveStore save)
         {
@@ -121,6 +122,7 @@ namespace ProjectS.Presentation.Flow
             }
 
             screen.AddButton("기록 지우기", () => screen.ResetRequested?.Invoke(), 200);
+            screen.AddButton("타이틀로", () => screen.ToTitle?.Invoke(), 200);
             return screen;
         }
     }
@@ -156,7 +158,7 @@ namespace ProjectS.Presentation.Flow
             int unlocked = Enumerable.Range(0, catalog.Characters.Count).Count(i => catalog.Characters[i] != null && catalog.IsUnlocked(i, stageIndex));
             screen.size = Math.Min(screen.size, unlocked);
             screen.AddButton("뒤로", () => screen.Back?.Invoke(), 180);
-            screen.next = screen.AddButton("다음: 덱 편성", () => screen.Confirmed?.Invoke(screen.picked.ToList()), sprite: screen.Skin.confirmButton);
+            screen.next = screen.AddButton("확인", () => screen.Confirmed?.Invoke(screen.picked.ToList()), sprite: screen.Skin.confirmButton);
             screen.Refresh();
             return screen;
         }
@@ -252,7 +254,7 @@ namespace ProjectS.Presentation.Flow
             }
 
             screen.AddButton("뒤로", () => screen.Back?.Invoke(), 180);
-            screen.AddButton("다음: 배치", () => screen.Confirmed?.Invoke(new Dictionary<CardDefinitionAsset, int>(screen.counts)),
+            screen.AddButton("확인", () => screen.Confirmed?.Invoke(new Dictionary<CardDefinitionAsset, int>(screen.counts)),
                 sprite: screen.Skin.confirmButton);
             screen.Refresh();
             return screen;
@@ -305,15 +307,23 @@ namespace ProjectS.Presentation.Flow
             var column = Column(screen.Content, 14);
             var title = UiKit.Label(column, report.Victory ? "승리" : "패배", 80, TextAnchor.MiddleLeft,
                 report.Victory ? UiKit.AccentColor : new Color(0.9f, 0.4f, 0.4f));
-            title.rectTransform.sizeDelta = new Vector2(1200, 110);
-            if (report.Victory && screen.Skin.victoryTitle != null)
+            title.rectTransform.sizeDelta = new Vector2(1200, 160);
+            var titleArt = report.Victory ? screen.Skin.victoryTitle : screen.Skin.defeatTitle;
+            if (titleArt != null)
             {
                 title.enabled = false;
-                var image = UiKit.Picture(title.transform, screen.Skin.victoryTitle, Color.clear);
+                var image = UiKit.Picture(title.transform, titleArt, Color.clear);
                 image.rectTransform.Place(Vector2.zero, new Vector2(0, 1), Vector2.zero, new Vector2(0, 0));
-                image.rectTransform.sizeDelta = new Vector2(110 * screen.Skin.victoryTitle.rect.width / screen.Skin.victoryTitle.rect.height, 0);
+                image.rectTransform.sizeDelta = new Vector2(160 * titleArt.rect.width / titleArt.rect.height, 0);
                 image.rectTransform.pivot = new Vector2(0, 0.5f);
                 image.preserveAspect = true;
+            }
+
+            if (!report.Victory && screen.Skin.defeatDecor != null)
+            {
+                var decor = UiKit.Picture(screen.Content, screen.Skin.defeatDecor, Color.clear);
+                decor.rectTransform.Place(new Vector2(0.55f, 0), Vector2.one);
+                decor.preserveAspect = true;
             }
             var lines = new List<string>
             {
@@ -329,7 +339,7 @@ namespace ProjectS.Presentation.Flow
             body.rectTransform.sizeDelta = new Vector2(1200, 500);
 
             if (report.Victory) screen.AddButton("다음 전투", () => screen.NextBattle?.Invoke(), sprite: screen.Skin.nextBattleButton);
-            else screen.AddButton("다시 시도", () => screen.Retry?.Invoke());
+            else screen.AddButton("다시 시도", () => screen.Retry?.Invoke(), sprite: screen.Skin.retryButton);
             screen.AddButton("홈으로", () => screen.ToStageSelect?.Invoke(), sprite: screen.Skin.homeButton);
             return screen;
         }

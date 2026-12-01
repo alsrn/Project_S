@@ -70,7 +70,7 @@ namespace ProjectS.Presentation.Flow
                 var world = BoardView.World(e.Coord);
                 var art = e.unit.BoardSprite;
                 RuntimeSprites.Renderer("Enemy", board.transform, art != null ? art : RuntimeSprites.Circle,
-                    art != null ? Color.white : new Color(1f, 0.4f, 0.35f), 11, world, art != null ? RuntimeSprites.FitScale(art, 0.95f) : 0.78f);
+                    art != null ? Color.white : new Color(1f, 0.4f, 0.35f), 11, world, art != null ? 1f : 0.78f);
                 enemyLabels.Add((Label(e.unit.DisplayName, new Color(1f, 0.8f, 0.75f)), world));
             }
 
@@ -78,7 +78,7 @@ namespace ProjectS.Presentation.Flow
             {
                 allyPieces.Add(RuntimeSprites.Renderer($"Ally {i}", board.transform, party[i].BoardSprite != null ? party[i].BoardSprite : RuntimeSprites.Circle,
                     party[i].BoardSprite != null ? Color.white : party[i].Color, 11, Vector3.zero, 0.78f));
-                allyScales.Add(party[i].BoardSprite != null ? RuntimeSprites.FitScale(party[i].BoardSprite, 0.95f) : 0.78f);
+                allyScales.Add(party[i].BoardSprite != null ? 1f : 0.78f);
                 allyLabels.Add(Label(party[i].DisplayName, new Color(0.8f, 0.9f, 1f)));
             }
 
@@ -140,7 +140,7 @@ namespace ProjectS.Presentation.Flow
                 bool placed = placements[i].HasValue;
                 allyPieces[i].enabled = placed;
                 if (placed) allyPieces[i].transform.position = BoardView.World(placements[i].Value);
-                allyPieces[i].transform.localScale = Vector3.one * allyScales[i] * (i == selected ? 1.15f : 1f);
+                allyPieces[i].transform.localScale = Vector3.one * allyScales[i] * (i == selected ? 1.1f : 1f);
                 SetLabel(allyLabels[i], placed, placed ? BoardView.World(placements[i].Value) : Vector3.zero);
             }
 

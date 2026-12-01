@@ -49,10 +49,20 @@ namespace ProjectS.Core.Rules
         /// 남은 이동 예산 안에 상하좌우로 닿아 멈출 수 있는 칸과 그 최단 거리 (출발 칸 제외).
         /// 반경은 따로 없다 — 이동 칸 수로 역산한다 (CLAUDE.md 「v3 반영 전 변경」).
         /// </summary>
-        public static Dictionary<GridCoord, int> Reachable(BattleState state, UnitId mover, int budget, MovementRules rules)
+        public static Dictionary<GridCoord, int> Reachable(BattleState state, UnitId mover, int budget, MovementRules rules) =>
+            state.Grid.TryGetPosition(mover, out var start)
+                ? ReachableFrom(state, mover, start, budget, rules)
+                : new Dictionary<GridCoord, int>();
+
+        /// <summary>
+        /// start 칸에서 출발한다고 볼 때 닿아 멈출 수 있는 칸과 그 최단 거리 (start 제외). 경유지 다음 구간의 후보 표시용.
+        /// start 에 다른 유닛이 있어도 된다(지나가는 경유지).
+        /// </summary>
+        public static Dictionary<GridCoord, int> ReachableFrom(BattleState state, UnitId mover, GridCoord start, int budget,
+            MovementRules rules)
         {
             var result = new Dictionary<GridCoord, int>();
-            if (budget <= 0 || !state.Grid.TryGetPosition(mover, out var start)) return result;
+            if (budget <= 0) return result;
 
             var distance = new Dictionary<GridCoord, int> { [start] = 0 };
             var frontier = new Queue<GridCoord>();
@@ -82,7 +92,35 @@ namespace ProjectS.Core.Rules
             MovementRules rules)
         {
             if (!state.Grid.TryGetPosition(mover, out var start) || !CanStop(state, mover, destination, rules)) return null;
-            if (start == destination) return null;
+            return FindPathBetween(state, mover, start, destination, budget, rules);
+        }
+
+        /// <summary>
+        /// 경유지를 클릭 순서대로 지나 마지막 칸에 멈추는 경로 (출발 칸 제외). 구간마다 최단 경로이고, 전체 길이가 budget 안이어야 한다.
+        /// 경유지는 지나갈 수만 있으면 되고(아군 칸 등), 마지막 칸은 멈출 수 있어야 한다. 없으면 null.
+        /// </summary>
+        public static List<GridCoord> FindPathVia(BattleState state, UnitId mover, IReadOnlyList<GridCoord> points, int budget,
+            MovementRules rules)
+        {
+            if (points == null || points.Count == 0 || !state.Grid.TryGetPosition(mover, out var from)) return null;
+            if (!CanStop(state, mover, points[points.Count - 1], rules)) return null;
+            var path = new List<GridCoord>();
+            foreach (var point in points)
+            {
+                var leg = FindPathBetween(state, mover, from, point, budget - path.Count, rules);
+                if (leg == null) return null;
+                path.AddRange(leg);
+                from = point;
+            }
+
+            return path;
+        }
+
+        /// <summary>start 에서 destination 까지의 최단 경로 (start 제외). destination 은 지나갈 수 있어야 한다. 같은 칸이거나 없으면 null.</summary>
+        private static List<GridCoord> FindPathBetween(BattleState state, UnitId mover, GridCoord start, GridCoord destination, int budget,
+            MovementRules rules)
+        {
+            if (start == destination || budget <= 0 || !CanPass(state, mover, destination, rules)) return null;
 
             var previous = new Dictionary<GridCoord, GridCoord> { [start] = start };
             var distance = new Dictionary<GridCoord, int> { [start] = 0 };

@@ -52,4 +52,4 @@ MonoBehaviour:
   description: "\uC801 \uBC29\uC5B4\uB825 \xBD, \uBC1B\uB294 \uD53C\uD574 \xD72 (1\uD134)"
   ultimate: 0
   cutscene: {fileID: 0}
-  art: {fileID: 0}
+  art: {fileID: 21300000, guid: 37f1ca589213e2b45a420623defd1bdf, type: 3}

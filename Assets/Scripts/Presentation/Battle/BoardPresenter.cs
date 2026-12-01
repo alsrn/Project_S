@@ -27,6 +27,7 @@ namespace ProjectS.Presentation.Battle
         {
             public readonly List<Step> Steps = new List<Step>();
             public readonly HashSet<UnitView> Held = new HashSet<UnitView>();
+            public readonly HashSet<UnitView> Moved = new HashSet<UnitView>();
             public int Index = -1;
             public float Time;
             public bool Done;
@@ -41,18 +42,24 @@ namespace ProjectS.Presentation.Battle
         private readonly IBattleFx fx;
         private readonly BuiltBattle built;
         private readonly List<Playback> active = new List<Playback>();
-        private readonly Action<float> shake;
+        private readonly CameraRig rig;
+
+        /// <summary>궁극기 때 줌인하는 반경 (칸).</summary>
+        public const float UltimateRadius = 5f;
+
+        /// <summary>아군 이동을 따라갈 때 보이는 반경 (칸).</summary>
+        public const float MoveTrackRadius = 11.5f;
 
         /// <summary>연출 속도 배율 (1 = 기본). 빨리 감기용.</summary>
         public float Speed { get; set; } = 1f;
 
-        /// <param name="shake">화면 흔들기 (CameraRig.Shake). 없어도 된다.</param>
-        public BoardPresenter(BoardView board, IBattleFx fx, BuiltBattle built, Action<float> shake = null)
+        /// <param name="rig">카메라 (흔들기·궁극기 줌·이동 따라가기). 없어도 된다.</param>
+        public BoardPresenter(BoardView board, IBattleFx fx, BuiltBattle built, CameraRig rig = null)
         {
             this.board = board;
             this.fx = fx;
             this.built = built;
-            this.shake = shake;
+            this.rig = rig;
         }
 
         public bool IsPlaying => active.Count > 0;
@@ -62,29 +69,51 @@ namespace ProjectS.Presentation.Battle
             var p = new Playback();
             var numbers = built.Rules.Numbers;
 
-            if (action.Definition is CardActionDefinition card &&
-                built.CardAssets.TryGetValue(card.Card.Id, out var asset) && (asset.IsUltimate || asset.Cutscene != null))
+            var caster = board.Unit(action.Args.Actor);
+            bool ultimate = action.Definition is CardActionDefinition card &&
+                            built.CardAssets.TryGetValue(card.Card.Id, out var asset) && (asset.IsUltimate || asset.Cutscene != null);
+            if (ultimate)
+            {
+                built.CardAssets.TryGetValue(((CardActionDefinition)action.Definition).Card.Id, out var ult);
+                // 궁극기: 시전자에게 줌인 → 컷씬 → (결과 재생) → 원래 보던 곳으로 줌아웃
+                if (caster != null && rig != null)
+                    p.Steps.Add(new Step { Duration = 0.45f, Start = () => rig.PushView(caster.WorldPosition, UltimateRadius) });
                 p.Steps.Add(new Step
                 {
                     Duration = CutsceneSeconds,
-                    Start = () => fx.Cutscene(asset.Cutscene, asset.DisplayName, CutsceneSeconds),
+                    Start = () => fx.Cutscene(ult.Cutscene, ult.DisplayName, CutsceneSeconds),
                 });
+            }
 
-            var caster = board.Unit(action.Args.Actor);
             if (caster != null && action.Definition.Category == ActionCategory.Card)
+            {
+                // 평타 애니메이션이 있으면 그 길이의 60% 쯤에서 맞는다 [임시 연출값]
+                var attack = caster.Animations?.attack;
+                float windup = attack != null && !attack.IsEmpty ? Mathf.Clamp(attack.Duration * 0.6f, 0.2f, 0.8f) : 0.2f;
                 p.Steps.Add(new Step
                 {
-                    Duration = 0.2f,
+                    Duration = windup,
                     Start = () =>
                     {
                         caster.Flash();
+                        caster.PlayOnce(attack);
                         fx.Float(caster.WorldPosition, action.Definition.Name, new Color(1f, 0.95f, 0.7f));
                     },
                 });
+            }
 
             foreach (var change in bundle.Changes) AddStep(p, change, numbers);
 
+            // 아군 이동: 움직이는 말을 반경 10~13칸으로 따라간다 (CLAUDE.md 카메라 연출 기준)
+            if (rig != null && action.Definition.Category == ActionCategory.Move && action.Args.Team == Team.Player && caster != null)
+            {
+                p.Steps.Insert(0, new Step { Duration = 0f, Start = () => rig.Track(() => caster.WorldPosition, MoveTrackRadius) });
+                p.Steps.Add(new Step { Duration = 0f, Start = rig.StopTracking });
+            }
+
             p.Steps.Add(new Step { Duration = 0.1f });
+            if (ultimate && caster != null && rig != null)
+                p.Steps.Add(new Step { Duration = 0f, Start = rig.PopView });
             active.Add(p);
             Next(p);
             return p;
@@ -105,7 +134,13 @@ namespace ProjectS.Presentation.Battle
                         Duration = MoveSecondsPerTile,
                         Start = () =>
                         {
-                            Hold(p, view);
+                            if (p.Held.Add(view))
+                            {
+                                view.BeginOverride();
+                                p.Moved.Add(view);
+                                view.PlayLoop(view.Animations?.moveLoop, view.Animations?.moveStart);
+                            }
+
                             view.Face(to - from);
                         },
                         Update = t => view.MoveTo(Vector3.Lerp(from, to, t)),
@@ -126,8 +161,9 @@ namespace ProjectS.Presentation.Battle
                             if (damage)
                             {
                                 view.Flash();
+                                view.PlayOnce(view.Animations?.hit);
                                 // 최대 HP 의 10% 를 넘는 피해부터 세게 흔든다 [임시 연출값]
-                                shake?.Invoke(amount * 10 >= view.Last.MaxHp ? 0.6f : 0.25f);
+                                rig?.Shake(amount * 10 >= view.Last.MaxHp ? 0.6f : 0.25f);
                             }
                             fx.Float(view.WorldPosition, damage ? $"-{amount}" : $"+{amount}",
                                 damage ? new Color(1f, 0.35f, 0.3f) : new Color(0.4f, 1f, 0.5f));
@@ -211,6 +247,7 @@ namespace ProjectS.Presentation.Battle
             p.Index++;
             if (p.Index >= p.Steps.Count)
             {
+                foreach (var view in p.Moved) view.StopLoop(view.Animations?.moveStop);
                 foreach (var view in p.Held) view.EndOverride();
                 p.Done = true;
                 return;

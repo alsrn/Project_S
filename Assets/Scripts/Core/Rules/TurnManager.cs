@@ -18,10 +18,13 @@ namespace ProjectS.Core.Rules
 
         // ---------------- 문 1 ----------------
 
-        public static void EndTurn(RuleContext ctx, Team team)
+        public static void EndTurn(RuleContext ctx, Team team, BattleRules rules = null)
         {
             var turn = ctx.State.Turn;
             PassiveRunner.OnTurnEnd(ctx, team, turn.TurnNumber);
+
+            // 패 한도: 플레이어 턴이 끝날 때 넘는 장수만큼 먼저 뽑은 카드부터 버린다 (CLAUDE.md 「v3 반영 전 변경」)
+            if (team == Team.Player) CardSystem.DiscardExcess(ctx, (rules ?? BattleRules.Default).Turn.HandLimit);
 
             var next = Opponent(team);
             int number = next == Team.Player ? turn.TurnNumber + 1 : turn.TurnNumber;
@@ -30,7 +33,7 @@ namespace ProjectS.Core.Rules
 
         /// <summary>
         /// 턴 시작 처리 (7.2). 그 진영의 전장에 있는 유닛마다 이동 횟수와 이동 예산을 한 턴 값으로 다시 채운다 (전투 초기화와 같은 계산식).
-        /// 플레이어 턴이면 SP 를 최대치로 채우고 패가 정해진 장수가 될 때까지 뽑는다 [임시값: 규칙 설정값 TurnRules].
+        /// 플레이어 턴이면 SP 를 최대치로 채우고 카드를 뽑는다 — 첫 턴은 첫 패 장수까지, 그 뒤로는 턴당 장수 (TurnRules).
         /// 드로우는 예상 계산에 반영하지 않는다 (5.2).
         /// </summary>
         public static void StartTurn(RuleContext ctx, Team team, BattleRules rules)
@@ -46,8 +49,10 @@ namespace ProjectS.Core.Rules
             if (team == Team.Player)
             {
                 SetCurrent(ctx, ResourceKey.ForTeam(ResourceKind.Sp, team), rules.Turn.SpMax);
-                int missing = rules.Turn.HandSize - state.Cards.Zone(CardZone.Hand).Count;
-                if (missing > 0 && ctx.Mode != RuleMode.Projection) CardSystem.Draw(ctx, missing);
+                int draw = state.Turn.TurnNumber <= 1
+                    ? rules.Turn.InitialHand - state.Cards.Zone(CardZone.Hand).Count
+                    : rules.Turn.DrawPerTurn;
+                if (draw > 0 && ctx.Mode != RuleMode.Projection) CardSystem.Draw(ctx, draw);
             }
 
             PassiveRunner.OnTurnStart(ctx, team, state.Turn.TurnNumber);

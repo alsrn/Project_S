@@ -203,7 +203,7 @@ namespace ProjectS.Core.Actions
         /// </summary>
         public SubmitResult EndTurn(Team team)
         {
-            var end = Submit(TurnActions.EndRequest(team));
+            var end = Submit(TurnActions.EndRequest(team, rules));
             if (!end.Accepted) return end;
             var start = Submit(TurnActions.StartRequest(TurnManager.Opponent(team), rules));
             if (!start.Accepted) log.Error($"[턴] 턴 시작 요청이 거부되었습니다: {start.Reason}");

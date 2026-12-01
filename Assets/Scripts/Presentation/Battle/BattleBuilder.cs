@@ -76,7 +76,7 @@ namespace ProjectS.Presentation.Battle
                 Stage = stage,
                 Random = new SeededRandom(launch.Seed),
                 Rules = new BattleRules(NumberRules.Default, MovementRules.Default, CardCancelDestination.Hand,
-                    new TurnRules(stage.SpMax, stage.HandSize)),
+                    new TurnRules(stage.SpMax, stage.InitialHand, stage.DrawPerTurn, stage.HandLimit)),
                 StageRules = new StageRules(stage.TurnLimit),
             };
 

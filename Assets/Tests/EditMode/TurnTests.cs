@@ -81,7 +81,7 @@ namespace ProjectS.Core.Tests
             Assert.AreEqual(new ResourceAmount(1, 0), Res(state, ResourceKind.MoveCount, a), "이동 횟수 다시 채움");
             Assert.AreEqual(new ResourceAmount(3, 0), Res(state, ResourceKind.MoveBudget, a), "이동 예산 다시 채움 (초기화와 같은 계산식)");
             Assert.AreEqual(new ResourceAmount(10, 0), state.Resources.Get(TestBattle.PlayerSp), "SP 최대치 [임시값]");
-            Assert.AreEqual(5, state.Cards.Zone(CardZone.Hand).Count, "패가 5장이 될 때까지 [임시값]");
+            Assert.AreEqual(3, state.Cards.Zone(CardZone.Hand).Count, "2턴부터는 턴마다 2장 (1 + 2)");
             Assert.AreEqual(new ResourceAmount(0, 0), Res(state, ResourceKind.MoveCount, e), "적 턴에 쓴 적 자원은 적 턴 시작에 다시 채운다");
         }
 
