@@ -20,6 +20,16 @@ MonoBehaviour:
   spFull: {fileID: 21300000, guid: 62cf2b6c8bf99a04f986de3223ebd06b, type: 3}
   spEmpty: {fileID: 21300000, guid: 165f104ef2736614a8f8aeed04393b33, type: 3}
   enterKey: {fileID: 21300000, guid: 7d3c78dfe9ef34b48a91a23bb4fea183, type: 3}
+  spPanel: {fileID: 21300000, guid: c74be14d009237e468c75915209a6bc7, type: 3}
+  keyNumber: {fileID: 21300000, guid: 867ab7c97ac48164f807239ec0ce5aee, type: 3}
+  statAttack: {fileID: 21300000, guid: d2c494affffbc8b40ad03469c9b49a7a, type: 3}
+  statDefense: {fileID: 21300000, guid: 57b57874b282a004cb12aea6beeb4c5a, type: 3}
+  statMove: {fileID: 21300000, guid: 01c6e9ab03043e245a593c2f9747aeca, type: 3}
+  buffAttack: {fileID: 21300000, guid: ab1fb8c171fce77499ca2e6e4eba1695, type: 3}
+  buffDefense: {fileID: 21300000, guid: 7a1b52d06772ce34a96abdc6c76aefa6, type: 3}
+  buffMove: {fileID: 21300000, guid: 042eb9aa8d1f9564686648c71ea2530e, type: 3}
+  debuffFrame: {fileID: 21300000, guid: 5dfe0f6cac074d04ea949109b28e81b8, type: 3}
+  passivePopup: {fileID: 21300000, guid: b747de69014d25045839eb025eb7bbca, type: 3}
   titleBackground: {fileID: 21300000, guid: b26cd03f4bbd1754c8d821a81298934f, type: 3}
   titleShip: {fileID: 21300000, guid: 7f3687db731e13948bac8f26093c2cc6, type: 3}
   titleLogo: {fileID: 21300000, guid: 9bd4a90765274d9438ea3351352c07a1, type: 3}
@@ -49,3 +59,6 @@ MonoBehaviour:
   defeatTitle: {fileID: 21300000, guid: 35614d8b555673c49853a15a8d03d9b9, type: 3}
   defeatDecor: {fileID: 21300000, guid: 81d2f08454441624fae346613a985456, type: 3}
   retryButton: {fileID: 21300000, guid: 03556e9066fdd7941a5db1193735a0b0, type: 3}
+  resultCharacterBack: {fileID: 21300000, guid: 0099bb17a3e4a684aaddb0cac9240c59, type: 3}
+  resultObjectiveTitle: {fileID: 21300000, guid: 2f258239978da474db85541c1d44e2e7, type: 3}
+  resultObjectiveDone: {fileID: 21300000, guid: 571fc1cd314f8034b86cc4f81671a6f3, type: 3}

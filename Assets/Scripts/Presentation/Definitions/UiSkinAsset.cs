@@ -20,6 +20,16 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("SP 한 칸 — 찬 것 (cost)")] public Sprite spFull;
         [Tooltip("SP 한 칸 — 빈 것 (cost_empty)")] public Sprite spEmpty;
         [Tooltip("이동 확정 안내 (enter_keyboard)")] public Sprite enterKey;
+        [Tooltip("SP 막대 판 (costs)")] public Sprite spPanel;
+        [Tooltip("패 카드 위 숫자 키 칸 (keyboard_number)")] public Sprite keyNumber;
+        [Tooltip("유닛 정보: 공격 아이콘 (attack_64)")] public Sprite statAttack;
+        [Tooltip("유닛 정보: 방어 아이콘 (defense_64)")] public Sprite statDefense;
+        [Tooltip("유닛 정보: 이동 아이콘 (move_64)")] public Sprite statMove;
+        [Tooltip("상태: 공격 증가 (attack_badge_64)")] public Sprite buffAttack;
+        [Tooltip("상태: 방어 증가 (defense_badge_64)")] public Sprite buffDefense;
+        [Tooltip("상태: 이동 증가 (move_badge_64)")] public Sprite buffMove;
+        [Tooltip("상태: 그 밖의 것 (burr_debuff)")] public Sprite debuffFrame;
+        [Tooltip("패시브·상태 설명 창 (passive_popup)")] public Sprite passivePopup;
 
         [Header("타이틀")]
         [Tooltip("배경 (background)")] public Sprite titleBackground;
@@ -57,5 +67,8 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("패배 제목 그림 (defeat)")] public Sprite defeatTitle;
         [Tooltip("패배 장식 (defeat_kazari)")] public Sprite defeatDecor;
         [Tooltip("글자 있는 버튼: 다시 도전 (retry)")] public Sprite retryButton;
+        [Tooltip("결산: 캐릭터 뒤 빛 (kajari_characterback)")] public Sprite resultCharacterBack;
+        [Tooltip("결산: '달성 목표' 글자 (complete_target)")] public Sprite resultObjectiveTitle;
+        [Tooltip("결산: 달성한 목표 표시 (complete)")] public Sprite resultObjectiveDone;
     }
 }

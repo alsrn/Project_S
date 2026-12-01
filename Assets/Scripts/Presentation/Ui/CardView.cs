@@ -56,6 +56,16 @@ namespace ProjectS.Presentation.Ui
         }
     }
 
+    /// <summary>가리킴 들어옴/나감을 알린다 (작은 설명 창용).</summary>
+    public sealed class HoverRelay : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    {
+        public event Action<bool> Hovered;
+
+        public void OnPointerEnter(PointerEventData eventData) => Hovered?.Invoke(true);
+        public void OnPointerExit(PointerEventData eventData) => Hovered?.Invoke(false);
+        private void OnDisable() => Hovered?.Invoke(false);
+    }
+
     /// <summary>
     /// 카드를 가리키면 크게 보여 준다 (작은 칸에서는 그림 속 글자를 읽기 어렵다). 크게 보인 카드 아래에 덧붙일 글(예상 피해 등)을 함께 띄운다.
     /// 화면 아래쪽 카드는 위로, 나머지는 옆으로 띄운다.

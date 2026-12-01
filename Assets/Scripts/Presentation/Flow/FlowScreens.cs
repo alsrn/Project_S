@@ -261,9 +261,9 @@ namespace ProjectS.Presentation.Flow
             var target = InfoPanel(root, s.briefingTargetPanel, x, 390, w, 190);
             if (s.briefingTargetPanel == null)
                 Bold(UiKit.Label(target, "스테이지 목표", 24)).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(22, -44), new Vector2(-12, -4));
-            var goals = new List<string> { "적 전원 격파" };
-            if (stage.TurnLimit > 0) goals.Add($"{stage.TurnLimit}턴 안에 클리어 (넘기면 패배)");
-            goals.Add("아군이 전멸하면 패배");
+            var goals = new List<string> { GameText.ObjectiveEnemies };
+            if (stage.TurnLimit > 0) goals.Add(GameText.ObjectiveTurns(stage.TurnLimit));
+            goals.Add(GameText.ObjectiveSurvive);
             goals.Add($"출전 {stage.PartySize}명");
             UiKit.Label(target, string.Join("\n", goals.Select(g => "•  " + g)), 19, TextAnchor.UpperLeft).rectTransform
                 .Place(Vector2.zero, Vector2.one, new Vector2(30, 10), new Vector2(-20, -58));
@@ -657,56 +657,102 @@ namespace ProjectS.Presentation.Flow
         }
     }
 
-    /// <summary>결산. 승리면 다음 전투(다음 스테이지 편성) 또는 홈, 패배면 다시 시도(같은 편성, 발견 기록 유지) 또는 홈.</summary>
+    /// <summary>
+    /// 결산 (시안 DefeatExample): 왼쪽에 스탠딩 일러스트, 오른쪽에 VICTORY/DEFEAT, 스테이지 이름, 달성 목표(달성한 것에 표시), 전투 기록.
+    /// 버튼 — 승리: 홈으로 · 카드 편성 · 다음 전투, 패배: 홈으로 · 재도전 · 카드 편성. 보상 칸은 두지 않는다 (보상 시스템 없음).
+    /// 카드 편성 = 이 스테이지의 스테이지 선택 화면에서 덱 변경 창을 연다.
+    /// </summary>
     public sealed class SettlementScreen : FlowScreen
     {
         public event Action Retry;
         public event Action NextBattle;
         public event Action ToStageSelect;
+        public event Action EditCards;
 
-        public static SettlementScreen Create(string stageName, BattleReport report, UiSkinAsset skin)
+        public static SettlementScreen Create(string stageLabel, BattleReport report, int turnLimit, UiSkinAsset skin)
         {
             var screen = new GameObject("Settlement").AddComponent<SettlementScreen>();
-            screen.BuildFrame($"결산 — {stageName}", skin);
-            screen.SetSubtitle(report.Victory ? "임무 완료" : "임무 실패");
+            var root = screen.BuildCanvas(skin, 20);
+            var s = screen.Skin;
+            UiKit.Panel("Background", root, report.Victory ? new Color(0.05f, 0.07f, 0.11f) : new Color(0.06f, 0.05f, 0.09f)).rectTransform.Fill();
 
-            var column = Column(screen.Content, 14);
-            var title = UiKit.Label(column, report.Victory ? "승리" : "패배", 80, TextAnchor.MiddleLeft,
-                report.Victory ? UiKit.AccentColor : new Color(0.9f, 0.4f, 0.4f));
-            title.rectTransform.sizeDelta = new Vector2(1200, 160);
-            var titleArt = report.Victory ? screen.Skin.victoryTitle : screen.Skin.defeatTitle;
+            if (s.resultCharacterBack != null) At(UiKit.Picture(root, s.resultCharacterBack, Color.clear).rectTransform, -120, 120, 942, 931);
+            if (report.Hero != null)
+            {
+                var hero = UiKit.Picture(root, report.Hero, Color.clear);
+                hero.preserveAspect = true;
+                At(hero.rectTransform, -60, 150, 900, 1350);
+            }
+
+            // 제목 그림 (가운데 x 1378)
+            var titleArt = report.Victory ? s.victoryTitle : s.defeatTitle;
             if (titleArt != null)
             {
-                title.enabled = false;
-                var image = UiKit.Picture(title.transform, titleArt, Color.clear);
-                image.rectTransform.Place(Vector2.zero, new Vector2(0, 1), Vector2.zero, new Vector2(0, 0));
-                image.rectTransform.sizeDelta = new Vector2(160 * titleArt.rect.width / titleArt.rect.height, 0);
-                image.rectTransform.pivot = new Vector2(0, 0.5f);
-                image.preserveAspect = true;
+                var size = titleArt.rect.size;
+                At(UiKit.Picture(root, titleArt, Color.clear).rectTransform, 1378 - size.x / 2, 40, size.x, size.y);
+            }
+            else
+            {
+                var title = Bold(UiKit.Label(root, report.Victory ? "VICTORY" : "DEFEAT", 110, TextAnchor.MiddleCenter,
+                    report.Victory ? new Color(0.85f, 0.92f, 1f) : new Color(0.85f, 0.25f, 0.25f)));
+                At(title.rectTransform, 1078, 110, 600, 150);
             }
 
-            if (!report.Victory && screen.Skin.defeatDecor != null)
+            var stageName = UiKit.Label(root, stageLabel, 30, TextAnchor.MiddleCenter);
+            At(stageName.rectTransform, 1028, 278, 700, 50);
+            stageName.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
+
+            // 달성 목표
+            if (s.resultObjectiveTitle != null) At(UiKit.Picture(root, s.resultObjectiveTitle, Color.clear).rectTransform, 1238, 465, 139, 35);
+            else At(Bold(UiKit.Label(root, "달성 목표", 32)).rectTransform, 1238, 460, 300, 45);
+            var goals = new List<(string text, bool done)> { (GameText.ObjectiveEnemies, report.AllEnemiesDefeated) };
+            if (turnLimit > 0) goals.Add((GameText.ObjectiveTurns(turnLimit), report.Victory));
+            goals.Add((GameText.ObjectiveSurvive, report.AnyAllyAlive));
+            for (int i = 0; i < goals.Count; i++)
             {
-                var decor = UiKit.Picture(screen.Content, screen.Skin.defeatDecor, Color.clear);
-                decor.rectTransform.Place(new Vector2(0.55f, 0), Vector2.one);
-                decor.preserveAspect = true;
+                float y = 535 + i * 57;
+                At(UiKit.Label(root, goals[i].text, 22, TextAnchor.MiddleLeft, goals[i].done ? UiKit.TextColor : UiKit.MutedText).rectTransform, 1290, y, 520, 40);
+                if (!goals[i].done) continue;
+                if (s.resultObjectiveDone != null) At(UiKit.Picture(root, s.resultObjectiveDone, Color.clear).rectTransform, 1236, y + 7, 29, 26);
+                else At(UiKit.Label(root, "✔", 22, TextAnchor.MiddleCenter, new Color(0.2f, 0.85f, 0.9f)).rectTransform, 1236, y, 29, 40);
             }
+
+            // 전투 기록 (시안의 보상 자리)
             var lines = new List<string>
             {
-                report.Reason,
-                $"걸린 턴: {report.Turns}" + (report.TurnLimit > 0 ? $" / {report.TurnLimit}" : ""),
-                $"쓰러뜨린 적: {report.EnemiesDefeated} / {report.EnemyCount}",
+                $"{report.Reason}",
+                $"걸린 턴 {report.Turns}" + (report.TurnLimit > 0 ? $" / {report.TurnLimit}" : "") + $"     쓰러뜨린 적 {report.EnemiesDefeated} / {report.EnemyCount}",
+                string.Join("    ", report.Allies.Select(a => a.defeated ? $"{a.name} <color=#e07070>쓰러짐</color>" : $"{a.name} {a.hp}/{a.maxHp}")),
             };
-            if (report.NewDiscoveries > 0) lines.Add($"새로 알게 된 것: {report.NewDiscoveries}개 (다음 시도에 이어집니다)");
-            lines.Add("");
-            foreach (var (name, hp, maxHp, defeated) in report.Allies)
-                lines.Add(defeated ? $"{name}   <color=#e07070>쓰러짐</color>" : $"{name}   HP {hp} / {maxHp}");
-            var body = UiKit.Label(column, string.Join("\n", lines), 26, TextAnchor.UpperLeft);
-            body.rectTransform.sizeDelta = new Vector2(1200, 500);
+            if (report.NewDiscoveries > 0) lines.Add($"새로 알게 된 것 {report.NewDiscoveries}개 (다음 시도에 이어집니다)");
+            At(UiKit.Label(root, string.Join("\n", lines), 19, TextAnchor.UpperLeft, UiKit.MutedText).rectTransform, 1238, 735, 640, 150);
 
-            if (report.Victory) screen.AddButton("다음 전투", () => screen.NextBattle?.Invoke(), sprite: screen.Skin.nextBattleButton);
-            else screen.AddButton("다시 시도", () => screen.Retry?.Invoke(), sprite: screen.Skin.retryButton);
-            screen.AddButton("홈으로", () => screen.ToStageSelect?.Invoke(), sprite: screen.Skin.homeButton);
+            // 버튼
+            Button Light(Sprite sprite, string text, Action onClick, float x)
+            {
+                var b = sprite != null ? UiKit.ImageButton(root, sprite, text, onClick, 34) : TextButton(root, text, onClick, 34);
+                At((RectTransform)b.transform, x, 913, 232, 101);
+                return b;
+            }
+
+            Light(s.homeButton, "홈으로", () => screen.ToStageSelect?.Invoke(), 1003);
+            if (report.Victory)
+            {
+                Light(null, "카드 편성", () => screen.EditCards?.Invoke(), 1266);
+                var next = UiKit.ImageButton(root, s.nextBattleButton, "다음 전투", () => screen.NextBattle?.Invoke(), 34);
+                At((RectTransform)next.transform, 1527, 913, 232, 101);
+            }
+            else
+            {
+                Light(s.retryButton, "재도전", () => screen.Retry?.Invoke(), 1266);
+                var edit = UiKit.Button(root, "카드 편성", () => screen.EditCards?.Invoke(), 34);
+                edit.image.color = new Color(0.28f, 0.68f, 1f);
+                var label = edit.GetComponentInChildren<Text>();
+                label.fontStyle = FontStyle.Bold;
+                label.color = new Color(0.08f, 0.1f, 0.14f);
+                At((RectTransform)edit.transform, 1527, 913, 232, 101);
+            }
+
             return screen;
         }
     }

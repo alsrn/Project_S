@@ -51,8 +51,31 @@ namespace ProjectS.Presentation.Battle
         public string Signature => $"{Id}|{Title}|{Cost}|{Damage}|{Owner}|{Detail}|{Usable}|{Armed}";
     }
 
+    /// <summary>왼쪽 아래 유닛 정보 칸의 값 (시안 BattleExample: 초상 · 공격/방어/이동 · 패시브 칸 · 이름+HP 줄 · 상태 아이콘).</summary>
+    public sealed class UnitPanel
+    {
+        public string Name;
+        public bool Ally;
+        public long Hp, ProjectedHp, MaxHp, Attack, Defense;
+        public string Move;
+        public Sprite Portrait;
+        /// <summary>true 면 스탠딩 일러스트를 얼굴 기준으로 자른다 (Face, FaceSize), false 면 그림 그대로 (적 도트).</summary>
+        public bool Standing;
+        public Vector2 Face;
+        public float FaceSize = 0.1f;
+        public readonly List<string> Passives = new List<string>();
+        public bool PassiveUnknown;
+        /// <summary>(이름, 종류 attack/defense/move/debuff, 남은 턴, 스택)</summary>
+        public readonly List<(string name, string kind, int turns, int stacks)> Statuses = new List<(string, string, int, int)>();
+
+        public string Signature =>
+            $"{Name}|{Ally}|{Hp}|{ProjectedHp}|{MaxHp}|{Attack}|{Defense}|{Move}|{(Portrait != null ? Portrait.GetInstanceID() : 0)}|" +
+            $"{string.Join(",", Passives)}|{PassiveUnknown}|{string.Join(",", Statuses)}";
+    }
+
     /// <summary>
-    /// 전투 화면의 UI (기술 완성본용, 코드로 만든 uGUI). 장부를 읽지 않는다 — 전투 화면(BattleScreen)이 표시 값을 넣어 준다.
+    /// 전투 화면의 UI (기술 완성본용, 코드로 만든 uGUI). 배치는 시안 BattleExample (1920×1080):
+    /// 왼쪽 위 스테이지 목표, 위 가운데 TURN, 오른쪽 위 메뉴, 왼쪽 아래 SP 막대와 유닛 정보, 아래 가운데 패(숫자 키 1~9), 오른쪽 아래 턴 종료(Enter). 장부를 읽지 않는다 — 전투 화면(BattleScreen)이 표시 값을 넣어 준다.
     /// UI 작업 때 이 클래스의 그리는 부분만 갈아 끼운다.
     /// </summary>
     public sealed class BattleHud : MonoBehaviour, IBattleFx
@@ -77,9 +100,10 @@ namespace ProjectS.Presentation.Battle
         private Text spText;
         private Text queueText;
         private RectTransform queuePanel;
-        private Text infoText;
-        private Image infoPanel;
-        private Image infoPortrait;
+        private Text turnSub;
+        private RectTransform infoGroup;
+        private string infoSignature;
+        private GameObject tip;
         private UiSkinAsset skin;
         private RectTransform spIcons;
         private readonly List<Image> spSlots = new List<Image>();
@@ -119,32 +143,34 @@ namespace ProjectS.Presentation.Battle
             root = canvas;
             labelLayer = UiKit.Rect("UnitLabels", root).Fill();
 
-            // 왼쪽 위: 스테이지·임무 (left_up)
-            var stagePanel = UiKit.Panel("Stage", root, UiKit.PanelColor).Skin(skin.battleStagePanel).rectTransform
-                .PlaceAt(new Vector2(0, 1), new Vector2(12, -12), new Vector2(500, 130));
-            stageText = UiKit.Label(stagePanel, "", 22, TextAnchor.MiddleLeft);
-            stageText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(28, 12), new Vector2(-28, -12));
+            // 왼쪽 위: 스테이지 목표 (left_up)
+            var goalPanel = UiKit.Panel("Objectives", root, UiKit.PanelColor).Skin(skin.battleStagePanel);
+            UiKit.At(goalPanel.rectTransform, 64, 63, 316, 133);
+            stageText = UiKit.Label(goalPanel.transform, "", 18, TextAnchor.MiddleLeft);
+            stageText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(24, 12), new Vector2(-36, -12));
+            stageText.lineSpacing = 1.35f;
 
-            // 위쪽 가운데: 턴 (turn)
+            // 위쪽 가운데: TURN (turn), 그 아래 어느 쪽 턴인지
             var turnPanel = UiKit.Panel("Turn", root, UiKit.PanelColor).Skin(skin.battleTurnPanel).rectTransform
-                .PlaceAt(new Vector2(0.5f, 1), new Vector2(0, -8), new Vector2(460, 110));
-            turnText = UiKit.Label(turnPanel, "", 28, TextAnchor.MiddleCenter, UiKit.AccentColor);
-            turnText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20, 18), new Vector2(-20, -10));
+                .PlaceAt(new Vector2(0.5f, 1), new Vector2(-5, -62), new Vector2(218, 56));
+            turnText = UiKit.Label(turnPanel, "", 34, TextAnchor.MiddleCenter, Color.white);
+            turnText.fontStyle = FontStyle.Bold;
+            turnText.rectTransform.Fill();
+            turnSub = UiKit.Label(root, "", 18, TextAnchor.MiddleCenter);
+            turnSub.rectTransform.PlaceAt(new Vector2(0.5f, 1), new Vector2(-5, -122), new Vector2(300, 26));
+            turnSub.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
 
-            // 오른쪽 위: 메뉴 버튼, 그 왼쪽에 SP (그림이 있으면 칸 아이콘, 없으면 글자)
+            // 오른쪽 위: 메뉴
             var menu = UiKit.ImageButton(root, skin.battleMenuButton, "≡", () => MenuClicked?.Invoke(), 30);
-            ((RectTransform)menu.transform).PlaceAt(new Vector2(1, 1), new Vector2(-12, -12), new Vector2(70, 70));
-            var spPanel = UiKit.Panel("Sp", root, UiKit.PanelColor).rectTransform
-                .PlaceAt(new Vector2(1, 1), new Vector2(-92, -12), new Vector2(360, 70));
-            spText = UiKit.Label(spPanel, "", 26, TextAnchor.MiddleLeft);
-            spText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 0), Vector2.zero);
-            spIcons = UiKit.Rect("SpIcons", spPanel).Place(Vector2.zero, Vector2.one, new Vector2(70, 10), new Vector2(-10, -10));
-            var spLayout = spIcons.gameObject.AddComponent<HorizontalLayoutGroup>();
-            spLayout.spacing = 3;
-            spLayout.childAlignment = TextAnchor.MiddleLeft;
-            spLayout.childControlWidth = false;
-            spLayout.childControlHeight = false;
-            spLayout.childForceExpandWidth = false;
+            ((RectTransform)menu.transform).PlaceAt(new Vector2(1, 1), new Vector2(-64, -64), new Vector2(52, 52));
+
+            // 왼쪽 아래: SP 막대 (costs 판 위에 cost 칸을 아래부터 쌓는다) + 숫자
+            var spPanel = UiKit.Panel("Sp", root, UiKit.PanelColor).Skin(skin.spPanel).rectTransform;
+            UiKit.At(spPanel, 64, 668, 116, 211);
+            spIcons = UiKit.Rect("SpIcons", spPanel).Place(Vector2.zero, Vector2.one, new Vector2(14, 18), new Vector2(-58, -22));
+            spText = UiKit.Label(spPanel, "", 46, TextAnchor.LowerRight);
+            spText.fontStyle = FontStyle.Bold;
+            spText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(56, 6), new Vector2(-10, 0));
 
             // 오른쪽: Queue (디버그용)
             var queue = queuePanel = UiKit.Panel("Queue", root, UiKit.PanelColor).rectTransform
@@ -154,31 +180,26 @@ namespace ProjectS.Presentation.Battle
             queueText = UiKit.Label(queue, "", 17, TextAnchor.UpperLeft);
             queueText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(12, 10), new Vector2(-12, -38));
 
-            // 왼쪽 아래: 유닛 정보 (chr_info — 왼쪽 밝은 칸에 말 그림, 오른쪽에 글)
-            infoPanel = UiKit.Panel("UnitInfo", root, UiKit.PanelColor).Skin(skin.battleUnitPanel);
-            infoPanel.rectTransform.PlaceAt(new Vector2(0, 0), new Vector2(12, 250), new Vector2(600, 260));
-            infoPortrait = UiKit.Picture(infoPanel.transform, null, Color.clear);
-            infoPortrait.rectTransform.Place(new Vector2(0.02f, 0.2f), new Vector2(0.2f, 0.92f));
-            infoText = UiKit.Label(infoPanel.transform, "", 18, TextAnchor.UpperLeft);
-            infoText.rectTransform.Place(new Vector2(0.23f, 0), Vector2.one, new Vector2(0, 18), new Vector2(-24, -16));
-            infoPanel.gameObject.SetActive(false);
+            // 왼쪽 아래: 유닛 정보 (SetUnitPanel 이 채운다)
+            infoGroup = UiKit.Rect("UnitInfo", root).Fill();
 
-            // 아래: 패
-            var hand = UiKit.Panel("Hand", root, new Color(0, 0, 0, 0.35f)).rectTransform
-                .Place(Vector2.zero, new Vector2(1, 0), new Vector2(0, 0), new Vector2(0, 236));
-            handRow = UiKit.Rect("Cards", hand).Place(Vector2.zero, Vector2.one, new Vector2(390, 8), new Vector2(-230, -8));
+            // 아래 가운데: 패 — 카드 아래쪽은 화면 밖으로 (시안처럼 윗부분만 보이고, 가리키면 크게)
+            handRow = UiKit.Rect("Cards", root).PlaceAt(new Vector2(0.5f, 0), new Vector2(-10, -HandSink), new Vector2(1240, HandCardHeight));
             var layout = handRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 10;
-            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = 4;
+            layout.childAlignment = TextAnchor.LowerCenter;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = false;
 
-            endTurn = UiKit.ImageButton(hand, skin.battleEndTurnButton, "턴 종료", () => EndTurnClicked?.Invoke(), 26);
-            ((RectTransform)endTurn.transform).PlaceAt(new Vector2(1, 0), new Vector2(-16, 50), new Vector2(240, 124));
+            // 오른쪽 아래: 턴 종료 (turn_end) + Enter 표시
+            endTurn = UiKit.ImageButton(root, skin.battleEndTurnButton, "턴 종료", () => EndTurnClicked?.Invoke(), 26);
+            UiKit.At((RectTransform)endTurn.transform, 1632, 907, 227, 112);
+            if (skin.enterKey != null)
+                UiKit.At(UiKit.Picture(endTurn.transform, skin.enterKey, Color.clear).rectTransform, 91, -9, 42, 17);
 
             // 이동 확정 안내 (경유지를 찍는 동안)
-            moveHint = UiKit.Rect("MoveHint", root).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 296), new Vector2(620, 48));
+            moveHint = UiKit.Rect("MoveHint", root).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 236), new Vector2(620, 44));
             var hintBack = UiKit.Panel("Back", moveHint, UiKit.PanelColor);
             hintBack.rectTransform.Fill();
             var hintKey = UiKit.Picture(moveHint, skin.enterKey, Color.clear);
@@ -188,7 +209,7 @@ namespace ProjectS.Presentation.Battle
             moveHint.gameObject.SetActive(false);
 
             toastText = UiKit.Label(root, "", 22, TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.6f));
-            toastText.rectTransform.PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 250), new Vector2(1000, 40));
+            toastText.rectTransform.PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 290), new Vector2(1000, 40));
 
             bannerText = UiKit.Label(root, "", 54, TextAnchor.MiddleCenter, UiKit.AccentColor);
             bannerText.rectTransform.PlaceAt(new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(1200, 90));
@@ -229,25 +250,38 @@ namespace ProjectS.Presentation.Battle
 
         public void ShowMenu(bool shown) => menuPanel.gameObject.SetActive(shown);
 
-        /// <summary>SP: 그림이 있으면 최대치만큼 칸을 그려 쓸 수 있는 만큼 채운다, 없으면 글자.</summary>
+        public bool MenuShown => menuPanel.gameObject.activeSelf;
+
+        /// <summary>패 카드 높이와, 그중 화면 아래로 내려가 안 보이는 높이.</summary>
+        private const float HandCardHeight = 290f;
+        private const float HandSink = 100f;
+
+        /// <summary>SP: 최대치만큼 칸을 아래부터 쌓고 쓸 수 있는 만큼 채운다 (그림이 없으면 색 칸). 옆에 남은 SP 숫자.</summary>
         public void SetSp(int available, int max)
         {
-            bool icons = skin.spFull != null && skin.spEmpty != null && max > 0;
-            spIcons.gameObject.SetActive(icons);
-            spText.text = icons ? $"SP {available}" : $"SP {available} / {max}";
-            if (!icons) return;
+            spText.text = available.ToString();
             while (spSlots.Count < max)
             {
                 var slot = UiKit.Picture(spIcons, null, Color.white);
-                slot.rectTransform.sizeDelta = new Vector2(24, 44);
-                slot.preserveAspect = true;
+                slot.preserveAspect = false;
                 spSlots.Add(slot);
             }
 
+            float height = spIcons.rect.height > 0 ? spIcons.rect.height : 171f;
+            float step = max > 0 ? Mathf.Min(17f, height / max) : 17f;
             for (int i = 0; i < spSlots.Count; i++)
             {
-                spSlots[i].gameObject.SetActive(i < max);
-                spSlots[i].sprite = i < available ? skin.spFull : skin.spEmpty;
+                var slot = spSlots[i];
+                slot.gameObject.SetActive(i < max);
+                if (i >= max) continue;
+                bool full = i < available;
+                var sprite = full ? skin.spFull : skin.spEmpty;
+                slot.sprite = sprite;
+                slot.color = sprite != null ? Color.white : full ? new Color(0.3f, 0.75f, 0.95f) : new Color(0.15f, 0.16f, 0.18f);
+                var rt = slot.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0f);
+                rt.sizeDelta = new Vector2(42, Mathf.Min(12f, step - 3f));
+                rt.anchoredPosition = new Vector2(0, i * step);
             }
         }
 
@@ -255,11 +289,15 @@ namespace ProjectS.Presentation.Battle
 
         // ---------------- 값 넣기 ----------------
 
-        public void SetTop(string stage, string turn, string sp)
+        /// <summary>왼쪽 위 스테이지 목표 줄들.</summary>
+        public void SetObjectives(IEnumerable<string> lines) =>
+            stageText.text = string.Join("\n", lines.Select(l => "<color=#e8ecf2>●</color>  " + l));
+
+        public void SetTurn(int number, int limit, bool playerTurn)
         {
-            stageText.text = stage;
-            turnText.text = turn;
-            if (!string.IsNullOrEmpty(sp)) spText.text = sp;
+            turnText.text = $"TURN {number}";
+            turnSub.text = (playerTurn ? "<color=#7fd4ff>플레이어 턴</color>" : "<color=#ff8a80>적 턴</color>") +
+                           (limit > 0 ? $"  <color=#c0c4cc>{number} / {limit}</color>" : "");
         }
 
         public void SetQueue(IEnumerable<string> lines)
@@ -271,12 +309,130 @@ namespace ProjectS.Presentation.Battle
         /// <summary>Queue 목록은 디버그용이다. 완성본에서는 끄고 Queue 는 화면 밖에서만 돈다.</summary>
         public void SetQueueVisible(bool visible) => queuePanel.gameObject.SetActive(visible);
 
-        public void SetUnitInfo(string text, Sprite picture = null)
+        /// <summary>
+        /// 왼쪽 아래 유닛 정보 (chr_info): 초상, 공격·방어·이동, 패시브 칸(가리키면 이름), 이름+HP 줄, 상태 아이콘(가리키면 이름·남은 턴).
+        /// null 이면 숨긴다. 값이 바뀔 때만 다시 그린다.
+        /// </summary>
+        public void SetUnitPanel(UnitPanel info)
         {
-            infoPanel.gameObject.SetActive(!string.IsNullOrEmpty(text));
-            infoText.text = text ?? "";
-            infoPortrait.sprite = picture;
-            infoPortrait.color = picture != null ? Color.white : Color.clear;
+            string signature = info?.Signature;
+            if (signature == infoSignature) return;
+            infoSignature = signature;
+            HideTip();
+            foreach (Transform child in infoGroup) Destroy(child.gameObject);
+            if (info == null) return;
+
+            var panel = UiKit.Panel("Panel", infoGroup, UiKit.PanelColor).Skin(skin.battleUnitPanel);
+            panel.raycastTarget = false;
+            UiKit.At(panel.rectTransform, 62, 893, 290, 132);
+
+            var portraitBox = UiKit.Panel("PortraitBox", infoGroup, new Color(0.82f, 0.83f, 0.86f));
+            portraitBox.raycastTarget = false;
+            UiKit.At(portraitBox.rectTransform, 66, 897, 70, 88);
+            if (info.Standing)
+                PortraitCrop.Create(portraitBox.transform, info.Portrait, info.Face, info.FaceSize, new Vector2(0.5f, 0.7f), 0.32f, Color.clear)
+                    .GetComponent<RectTransform>().Fill();
+            else if (info.Portrait != null)
+                UiKit.Picture(portraitBox.transform, info.Portrait, Color.clear).rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(3, 3), new Vector2(-3, -3));
+
+            Stat(skin.statAttack, "공", info.Attack.ToString(), 0);
+            Stat(skin.statDefense, "방", info.Defense.ToString(), 1);
+            Stat(skin.statMove, "이", info.Move, 2);
+
+            // 패시브 칸 (chr_info 오른쪽 흰 칸 자리)
+            var passive = UiKit.Panel("Passive", infoGroup, new Color(1f, 1f, 1f, skin.battleUnitPanel != null ? 0.01f : 0.85f));
+            UiKit.At(passive.rectTransform, 300, 945, 42, 42);
+            string passiveText = info.Passives.Count > 0 ? "<b>패시브</b>\n" + string.Join("\n", info.Passives)
+                : info.PassiveUnknown ? "<b>패시브</b>\n? (아직 모름)" : "<b>패시브</b>\n없음";
+            if (info.Passives.Count > 0 || info.PassiveUnknown)
+            {
+                var mark = UiKit.Label(passive.transform, info.Passives.Count > 0 ? "P" : "?", 20, TextAnchor.MiddleCenter, new Color(0.15f, 0.15f, 0.18f));
+                mark.fontStyle = FontStyle.Bold;
+                mark.rectTransform.Fill();
+            }
+            passive.gameObject.AddComponent<HoverRelay>().Hovered += on => Tip(passive.rectTransform, passiveText, on);
+
+            // 이름 + HP 줄 (밝은 칸 = 지금 HP, 노란 칸 = 예약된 행동 뒤 줄어들 몫)
+            var bar = UiKit.Panel("HpBar", infoGroup, new Color(0.06f, 0.08f, 0.1f, 0.95f));
+            bar.raycastTarget = false;
+            UiKit.At(bar.rectTransform, 64, 985, 288, 30);
+            float max = Mathf.Max(1, info.MaxHp);
+            float now = Mathf.Clamp01(info.Hp / max), after = Mathf.Clamp01(Mathf.Min(info.Hp, info.ProjectedHp) / max);
+            var lost = UiKit.Panel("Projected", bar.transform, new Color(0.95f, 0.78f, 0.25f));
+            lost.raycastTarget = false;
+            lost.rectTransform.Place(Vector2.zero, new Vector2(now, 1));
+            var fill = UiKit.Panel("Fill", bar.transform, info.Ally ? new Color(0.05f, 0.82f, 0.92f) : new Color(0.88f, 0.16f, 0.16f));
+            fill.raycastTarget = false;
+            fill.rectTransform.Place(Vector2.zero, new Vector2(after, 1));
+            var name = UiKit.Label(bar.transform, info.Name, 22, TextAnchor.MiddleLeft);
+            name.fontStyle = FontStyle.Bold;
+            name.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(10, 0), Vector2.zero);
+            name.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.7f);
+            var hp = UiKit.Label(bar.transform, info.ProjectedHp != info.Hp ? $"<color=#f3c04d>{info.ProjectedHp}</color> / {info.MaxHp}" : $"{info.Hp} / {info.MaxHp}",
+                14, TextAnchor.MiddleRight);
+            hp.rectTransform.Place(Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-8, 0));
+            hp.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+
+            // 상태 아이콘 (가리키면 이름·남은 턴)
+            for (int i = 0; i < info.Statuses.Count; i++)
+            {
+                var (statusName, kind, turns, stacks) = info.Statuses[i];
+                var sprite = kind == "attack" ? skin.buffAttack : kind == "defense" ? skin.buffDefense : kind == "move" ? skin.buffMove : skin.debuffFrame;
+                var icon = UiKit.Panel("Status", infoGroup, sprite != null ? Color.white : kind == "debuff" ? new Color(0.6f, 0.25f, 0.6f) : new Color(0.3f, 0.6f, 0.9f));
+                icon.sprite = sprite;
+                icon.preserveAspect = true;
+                UiKit.At(icon.rectTransform, 64 + i * 27, 1024, 24, 24);
+                if (kind == "debuff")
+                {
+                    var letter = UiKit.Label(icon.transform, statusName.Length > 0 ? statusName.Substring(0, 1) : "?", 13, TextAnchor.MiddleCenter);
+                    letter.rectTransform.Fill();
+                }
+
+                string text = $"<b>{statusName}</b>{(stacks > 1 ? $" ×{stacks}" : "")}\n{turns}턴 남음";
+                var rect = icon.rectTransform;
+                icon.gameObject.AddComponent<HoverRelay>().Hovered += on => Tip(rect, text, on);
+            }
+        }
+
+        private void Stat(Sprite icon, string fallback, string value, int row)
+        {
+            float y = 903 + row * 27;
+            if (icon != null)
+            {
+                var pic = UiKit.Picture(infoGroup, icon, Color.clear);
+                UiKit.At(pic.rectTransform, 158, y + 3, 22, 22);
+            }
+            else UiKit.At(UiKit.Label(infoGroup, fallback, 16, TextAnchor.MiddleCenter, UiKit.MutedText).rectTransform, 158, y, 22, 28);
+
+            UiKit.At(UiKit.Label(infoGroup, value, 21).rectTransform, 194, y, 100, 28);
+        }
+
+        /// <summary>작은 설명 창 (passive_popup): target 바로 위에.</summary>
+        private void Tip(RectTransform target, string text, bool show)
+        {
+            HideTip();
+            if (!show || target == null) return;
+            var box = UiKit.Panel("Tip", root, new Color(0.12f, 0.12f, 0.14f, 0.96f)).Skin(skin.passivePopup);
+            box.raycastTarget = false;
+            tip = box.gameObject;
+            var label = UiKit.Label(box.transform, text, 16, TextAnchor.MiddleLeft);
+            box.rectTransform.sizeDelta = new Vector2(240, 60);
+            label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 6), new Vector2(-14, -6));
+            float height = Mathf.Max(60f, label.preferredHeight + 18f);
+
+            var corners = new Vector3[4];
+            target.GetWorldCorners(corners);
+            Vector2 topLeft = root.InverseTransformPoint(corners[1]);
+            box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            box.rectTransform.pivot = new Vector2(0f, 0f);
+            box.rectTransform.sizeDelta = new Vector2(240, height);
+            box.rectTransform.anchoredPosition = topLeft + new Vector2(0, 8);
+        }
+
+        private void HideTip()
+        {
+            if (tip != null) Destroy(tip);
+            tip = null;
         }
 
         public void SetEndTurn(bool enabled, string text)
@@ -307,18 +463,31 @@ namespace ProjectS.Presentation.Battle
             handSignature = signature;
 
             foreach (Transform child in handRow) Destroy(child.gameObject);
-            foreach (var card in cards) CreateCard(card);
+            // 패가 많으면 카드를 겹친다 (시안: 5장이 딱 맞는 폭)
+            float width = HandCardHeight * CardView.Aspect;
+            var layout = handRow.GetComponent<HorizontalLayoutGroup>();
+            layout.spacing = cards.Count > 1 ? Mathf.Min(4f, (handRow.sizeDelta.x - cards.Count * width) / (cards.Count - 1)) : 4f;
+            for (int i = 0; i < cards.Count; i++) CreateCard(cards[i], i);
         }
 
         /// <summary>
         /// 패의 카드: 칸 전체가 카드 그림 (그림이 없으면 글자 카드). 쓸 수 없으면 어둡게, 고른 카드는 노란 테두리.
         /// 그림에 없는 값만 표식으로 단다: 예상 피해(아래), 바뀐 비용(오른쪽 위). 가리키면 크게 보여 준다.
         /// </summary>
-        private void CreateCard(HandCard card)
+        private void CreateCard(HandCard card, int index)
         {
-            const float height = 220f;
+            const float height = HandCardHeight;
             var id = card.Id;
             var image = CardView.Create(handRow, card.Art, height, card.Title, card.Cost, card.Detail, card.Owner);
+            if (index < 9)
+            {
+                // 숫자 키 (keyboard_number) — 카드 위
+                var key = UiKit.Panel("Key", image.transform, new Color(0.13f, 0.14f, 0.16f, 0.9f)).Skin(skin.keyNumber);
+                key.raycastTarget = false;
+                key.rectTransform.PlaceAt(new Vector2(0.5f, 1f), new Vector2(0, 22), new Vector2(28, 18));
+                var digit = UiKit.Label(key.transform, (index + 1).ToString(), 14, TextAnchor.MiddleCenter);
+                digit.rectTransform.Fill();
+            }
             var button = image.gameObject.AddComponent<Button>();
             button.onClick.AddListener(() => CardClicked?.Invoke(id));
             var colors = button.colors;
@@ -333,9 +502,9 @@ namespace ProjectS.Presentation.Battle
             }
 
             if (card.Art != null && !string.IsNullOrEmpty(card.Owner) && card.Owner != "공용")
-                CardView.Badge(image.transform, card.Owner, new Vector2(0.5f, 1f), UiKit.TextColor, 14);
+                CardView.Badge(image.transform, card.Owner, new Vector2(0.03f, 0.62f), UiKit.TextColor, 14);
             if (card.Damage > 0)
-                CardView.Badge(image.transform, $"피해 {card.Damage}", new Vector2(0.5f, 0.03f), UiKit.AccentColor, 18);
+                CardView.Badge(image.transform, $"피해 {card.Damage}", new Vector2(0.97f, 0.62f), UiKit.AccentColor, 18);
             if (card.Cost != card.BaseCost)
                 CardView.Badge(image.transform, card.Cost.ToString(), new Vector2(0.97f, 0.95f),
                     card.Cost < card.BaseCost ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.5f, 0.45f), 24);

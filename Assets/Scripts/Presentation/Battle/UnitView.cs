@@ -19,7 +19,8 @@ namespace ProjectS.Presentation.Battle
     /// </summary>
     public sealed class UnitView : MonoBehaviour
     {
-        private const float BarWidth = 0.84f;
+        /// <summary>HP 바 폭 (칸). 시안처럼 칸보다 넓게.</summary>
+        private const float BarWidth = 1.5f;
 
 
         private SpriteRenderer body;
@@ -71,13 +72,13 @@ namespace ProjectS.Presentation.Battle
             view.body = RuntimeSprites.Renderer("Body", go.transform, hasArt ? asset.BoardSprite : RuntimeSprites.Circle,
                 view.baseColor, 11, Vector3.zero, hasArt ? 1f : 0.78f);
             view.idle = hasArt ? asset.BoardSprite : null;
-            view.barBack = RuntimeSprites.Renderer("HpBack", go.transform, RuntimeSprites.Square, new Color(0, 0, 0, 0.8f), 12,
+            view.barBack = RuntimeSprites.Renderer("HpBack", go.transform, RuntimeSprites.Square, new Color(0.03f, 0.05f, 0.07f, 0.9f), 12,
                 new Vector3(0, -0.42f, 0));
-            view.barBack.transform.localScale = new Vector3(BarWidth + 0.04f, 0.12f, 1f);
+            view.barBack.transform.localScale = new Vector3(BarWidth + 0.06f, 0.15f, 1f);
             view.barProjected = RuntimeSprites.Renderer("HpProjected", go.transform, RuntimeSprites.Square, new Color(0.9f, 0.75f, 0.2f, 0.9f), 13,
                 new Vector3(0, -0.42f, 0));
             view.barCurrent = RuntimeSprites.Renderer("HpCurrent", go.transform, RuntimeSprites.Square,
-                team == Team.Player ? new Color(0.35f, 0.9f, 0.45f) : new Color(0.95f, 0.3f, 0.3f), 14, new Vector3(0, -0.42f, 0));
+                team == Team.Player ? new Color(0.05f, 0.82f, 0.92f) : new Color(0.88f, 0.16f, 0.16f), 14, new Vector3(0, -0.42f, 0));
 
             view.ghost = RuntimeSprites.Renderer("Ghost", parent, RuntimeSprites.Circle, new Color(teamColor.r, teamColor.g, teamColor.b, 0.3f), 9,
                 Vector3.zero, 0.7f);
@@ -124,7 +125,7 @@ namespace ProjectS.Presentation.Battle
 
         private static void SetBar(SpriteRenderer bar, float fraction)
         {
-            bar.transform.localScale = new Vector3(BarWidth * fraction, 0.08f, 1f);
+            bar.transform.localScale = new Vector3(BarWidth * fraction, 0.1f, 1f);
             bar.transform.localPosition = new Vector3(-BarWidth * (1f - fraction) / 2f, -0.42f, 0f);
         }
 

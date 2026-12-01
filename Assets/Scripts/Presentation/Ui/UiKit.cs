@@ -94,6 +94,15 @@ namespace ProjectS.Presentation.Ui
 
         public static RectTransform Fill(this RectTransform rect) => rect.Place(Vector2.zero, Vector2.one);
 
+        /// <summary>부모의 왼쪽 위 기준 픽셀 좌표·크기로 놓는다 (1920×1080 시안 좌표를 그대로 쓸 때).</summary>
+        public static RectTransform At(RectTransform rect, float x, float y, float w, float h)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = new Vector2(w, h);
+            return rect;
+        }
+
         public static Image Panel(string name, Transform parent, Color color)
         {
             var rect = Rect(name, parent);

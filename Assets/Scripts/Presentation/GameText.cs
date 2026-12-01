@@ -24,6 +24,11 @@ namespace ProjectS.Presentation
 
         public static string Passive(string id) => Passives.TryGetValue(id, out var name) ? name : id;
 
+        // 스테이지 목표 문구 (스테이지 선택·전투·결산이 같은 문구를 쓴다). 1스테이지 규칙: 적 전멸 승리, 턴 제한·아군 전멸 패배.
+        public const string ObjectiveEnemies = "적을 모두 처치하십시오";
+        public const string ObjectiveSurvive = "아군이 전멸하지 않게 하십시오";
+        public static string ObjectiveTurns(int limit) => $"{limit}턴 안에 승리하십시오";
+
         public static string Grade(ProjectS.Core.State.UnitGrade grade) => grade switch
         {
             ProjectS.Core.State.UnitGrade.Elite => "정예",

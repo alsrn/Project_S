@@ -5,6 +5,7 @@ using System.Text;
 using ProjectS.Core;
 using ProjectS.Core.Actions;
 using ProjectS.Core.Display;
+using ProjectS.Core.Passives;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
 using ProjectS.Core.Visibility;
@@ -27,6 +28,12 @@ namespace ProjectS.Presentation.Battle
         public int EnemyCount;
         public readonly List<(string name, long hp, long maxHp, bool defeated)> Allies = new List<(string, long, long, bool)>();
         public int NewDiscoveries;
+
+        /// <summary>결산 화면 왼쪽에 세울 스탠딩 일러스트 (살아남은 첫 아군, 없으면 첫 아군).</summary>
+        public Sprite Hero;
+
+        public bool AllEnemiesDefeated => EnemyCount > 0 && EnemiesDefeated >= EnemyCount;
+        public bool AnyAllyAlive => Allies.Any(a => !a.defeated);
     }
 
     /// <summary>
@@ -67,6 +74,7 @@ namespace ProjectS.Presentation.Battle
         private GridCoord? hovered;
         private float handRefresh;
         private readonly List<GridCoord> waypoints = new List<GridCoord>();
+        private readonly List<CardId> handOrder = new List<CardId>();
         private Team? pendingTurnFocus = Team.Player;
 
         /// <summary>유닛을 고르면 보이는 반경 (칸).</summary>
@@ -146,6 +154,10 @@ namespace ProjectS.Presentation.Battle
             foreach (var id in built.Party)
                 if (snapshot.TryGetUnit(id, out var u))
                     report.Allies.Add((built.Label(id), u.Hp, u.MaxHp, u.IsDefeated));
+
+            Sprite PortraitOf(UnitId id) => built.UnitAssets.TryGetValue(id, out var a) && a != null ? a.Portrait : null;
+            report.Hero = built.Party.Where(id => snapshot.TryGetUnit(id, out var u) && !u.IsDefeated).Select(PortraitOf).FirstOrDefault(p => p != null)
+                          ?? built.Party.Select(PortraitOf).FirstOrDefault(p => p != null);
             return report;
         }
 
@@ -194,8 +206,17 @@ namespace ProjectS.Presentation.Battle
                 }
 
                 if (keyboard.tabKey.wasPressedThisFrame) CycleAlly(snapshot);
-                if ((keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame) && waypoints.Count > 0)
-                    ConfirmMove(projected);
+                bool enter = keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
+                if (enter && waypoints.Count > 0) ConfirmMove(projected);
+                else if (enter && !armed.IsValid && !hud.MenuShown && session.IsPlayerTurn(projected)) OnEndTurn();
+
+                // 숫자 키 1~9 = 패의 그 자리 카드 (시안의 카드 위 숫자)
+                for (int i = 0; i < 9 && i < handOrder.Count; i++)
+                    if (keyboard[Key.Digit1 + i].wasPressedThisFrame || keyboard[Key.Numpad1 + i].wasPressedThisFrame)
+                    {
+                        OnCardClicked(handOrder[i]);
+                        break;
+                    }
             }
 
             hovered = null;
@@ -558,10 +579,12 @@ namespace ProjectS.Presentation.Battle
             var turn = projected.State.Turn;
             var spKey = ResourceKey.ForTeam(ResourceKind.Sp, Team.Player);
             var sp = snapshot.GetResource(spKey);
-            string limit = stage.TurnLimit > 0 ? $" / {stage.TurnLimit}" : "";
-            hud.SetTop($"<size=28><b>{stage.DisplayName}</b></size>\n<color=#a0a6b0>{stage.Mission}</color>",
-                $"턴 {turn.TurnNumber}{limit} · {(turn.ActiveTeam == Team.Player ? "플레이어 턴" : "적 턴")}",
-                "");
+            int defeated = built.Enemies.Count(id => snapshot.TryGetUnit(id, out var e) && e.IsDefeated);
+            var goals = new List<string> { $"{GameText.ObjectiveEnemies} ({defeated}/{built.Enemies.Count})" };
+            if (stage.TurnLimit > 0) goals.Add(GameText.ObjectiveTurns(stage.TurnLimit));
+            goals.Add(GameText.ObjectiveSurvive);
+            hud.SetObjectives(goals);
+            hud.SetTurn(turn.TurnNumber, stage.TurnLimit, turn.ActiveTeam == Team.Player);
             hud.SetSp(sp.Available, stage.SpMax);
             hud.SetMoveHint(waypoints.Count > 0);
 
@@ -576,8 +599,7 @@ namespace ProjectS.Presentation.Battle
                     view.Team == Team.Player ? new Color(0.8f, 0.9f, 1f) : new Color(1f, 0.8f, 0.75f));
             }
 
-            built.UnitAssets.TryGetValue(selected, out var selectedAsset);
-            hud.SetUnitInfo(selected.IsValid ? UnitInfo(snapshot, selected) : null, selectedAsset != null ? selectedAsset.BoardSprite : null);
+            hud.SetUnitPanel(selected.IsValid ? UnitPanelOf(snapshot, selected) : null);
 
             handRefresh -= dt;
             if (handRefresh <= 0f)
@@ -596,6 +618,7 @@ namespace ProjectS.Presentation.Battle
         private List<HandCard> HandCards(DisplaySnapshot snapshot, ProjectedState projected, int spAvailable, bool playerTurn)
         {
             var cards = new List<HandCard>();
+            handOrder.Clear();
             var state = session.Manager.Observe(Team.Player).State;
             foreach (var id in session.Hand())
             {
@@ -611,6 +634,7 @@ namespace ProjectS.Presentation.Battle
                 int baseCost = asset != null ? asset.SpCost : cost;
                 cards.Add(new HandCard(id, action.Card.Name, cost, baseCost, damage, caster.IsValid ? built.Label(caster) : "공용", description,
                     asset != null ? asset.Art : null, playerTurn && ownerAlive && cost <= spAvailable, id == armed));
+                handOrder.Add(id);
             }
 
             return cards;
@@ -634,26 +658,42 @@ namespace ProjectS.Presentation.Battle
             return $"{actor}{a.Definition.Name}{target}";
         }
 
-        private string UnitInfo(DisplaySnapshot snapshot, UnitId id)
+        /// <summary>왼쪽 아래 유닛 정보 칸의 값. 아군은 스탠딩 일러스트를 얼굴 기준으로 자르고, 적은 말 그림.</summary>
+        private UnitPanel UnitPanelOf(DisplaySnapshot snapshot, UnitId id)
         {
             if (!snapshot.TryGetUnit(id, out var u)) return null;
             var detail = session.Display.Detail(Team.Player, id);
             if (detail == null) return null;
+            built.UnitAssets.TryGetValue(id, out var asset);
+            bool ally = u.Team == Team.Player;
+            var panel = new UnitPanel
+            {
+                Name = built.Label(id),
+                Ally = ally,
+                Hp = u.Hp,
+                ProjectedHp = u.ProjectedHp,
+                MaxHp = u.MaxHp,
+                Attack = detail.Attack,
+                Defense = detail.Defense,
+                Move = ally ? detail.MoveCountLeft > 0 ? detail.MoveLeft.ToString() : "0" : asset != null ? asset.MoveTiles.ToString() : "-",
+                Standing = asset != null && asset.Portrait != null,
+                Portrait = asset == null ? null : asset.Portrait != null ? asset.Portrait : asset.BoardSprite,
+                Face = asset != null ? asset.PortraitFace : Vector2.one * 0.5f,
+                FaceSize = asset != null ? asset.PortraitFaceSize : 0.1f,
+                PassiveUnknown = !ally && detail.PassiveIds.Count == 0,
+            };
+            panel.Passives.AddRange(detail.PassiveIds.Select(GameText.Passive));
+            foreach (var s in detail.Statuses)
+                panel.Statuses.Add((GameText.Status(s.StatusId, session.Manager.Passives), StatusKind(s.StatusId), s.RemainingTurns, s.Stacks));
+            return panel;
+        }
 
-            var sb = new StringBuilder();
-            sb.Append($"<size=22><b>{built.Label(id)}</b></size>  <color=#a0a6b0>{(u.Team == Team.Player ? "아군" : "적")}</color>\n");
-            sb.Append($"HP {u.Hp} / {u.MaxHp}");
-            if (u.ProjectedHp != u.Hp) sb.Append($"  <color=#f3c04d>(예상 {u.ProjectedHp})</color>");
-            sb.Append($"\n공격력 {detail.Attack}   방어력 {detail.Defense}\n");
-            sb.Append($"공격 범위 {detail.AttackAreaSize}×{detail.AttackAreaSize}");
-            if (u.Team == Team.Player) sb.Append($"   이동 {detail.MoveLeft}칸{(detail.MoveCountLeft > 0 ? "" : " (이동 끝)")}");
-            sb.Append('\n');
-            if (detail.PassiveIds.Count > 0) sb.Append($"패시브: {string.Join(", ", detail.PassiveIds.Select(GameText.Passive))}\n");
-            else if (u.Team == Team.Enemy) sb.Append("<color=#8a8f99>패시브: ?</color>\n");
-            if (detail.Statuses.Count > 0)
-                sb.Append("상태: " + string.Join(", ", detail.Statuses.Select(s =>
-                    $"{GameText.Status(s.StatusId, session.Manager.Passives)}{(s.Stacks > 1 ? $"×{s.Stacks}" : "")}({s.RemainingTurns}턴)")));
-            return sb.ToString();
+        /// <summary>상태 아이콘 종류: 능력치를 올리는 기간 효과는 공격·방어·이동, 그 밖(약화·중독·재사용 대기 등)은 debuff 칸.</summary>
+        private string StatusKind(string statusId)
+        {
+            if (!session.Manager.Passives.TryGetStatus(statusId, out var behavior) || behavior.IsDebuff ||
+                !(behavior is StatModifierStatus m) || m.IsMarker) return "debuff";
+            return m.Stat == StatKind.Defense ? "defense" : m.Stat == StatKind.MoveBudget ? "move" : "attack";
         }
 
         private void OnDestroy()

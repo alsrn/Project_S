@@ -198,7 +198,12 @@ namespace ProjectS.Presentation.Flow
 
         private void ShowSettlement(BattleReport report)
         {
-            var screen = SettlementScreen.Create(Stage.DisplayName, report, catalog.UiSkin);
+            var screen = SettlementScreen.Create($"STAGE {stageIndex + 1} : {Stage.DisplayName}", report, Stage.TurnLimit, catalog.UiSkin);
+            screen.EditCards += () =>
+            {
+                ShowStageSelect();
+                ShowDeck();
+            };
             screen.Retry += () =>
             {
                 seed++;
