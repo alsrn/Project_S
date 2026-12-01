@@ -1,3 +1,4 @@
+using ProjectS.Presentation.Battle;
 using ProjectS.Presentation.Definitions;
 using ProjectS.Presentation.Flow;
 using ProjectS.Presentation.Ui;
@@ -14,6 +15,9 @@ namespace ProjectS.Presentation
     {
         [SerializeField] private GameCatalogAsset catalog;
         [SerializeField] private Camera worldCamera;
+
+        [Tooltip("카메라 조작기 (Cinemachine 구성). 비우면 카메라를 직접 움직이는 방식으로 붙인다")]
+        [SerializeField] private CameraRig cameraRig;
 
         [Tooltip("개발용: 메뉴를 건너뛰고 이 스테이지를 기본 편성·자동 배치로 바로 시작한다")]
         [SerializeField] private bool quickStart;
@@ -44,7 +48,8 @@ namespace ProjectS.Presentation
                 return;
             }
 
-            flow = new StageFlowController(catalog, worldCamera, SaveStore.Default(), showQueue, (ulong)Mathf.Max(1, seed));
+            var rig = cameraRig != null ? cameraRig : CameraRig.Direct(worldCamera);
+            flow = new StageFlowController(catalog, rig, SaveStore.Default(), showQueue, (ulong)Mathf.Max(1, seed));
             if (quickStart) flow.QuickStart(stageIndex);
             else flow.ShowStageSelect();
         }

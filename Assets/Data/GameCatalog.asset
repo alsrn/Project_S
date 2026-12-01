@@ -24,3 +24,4 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 23c7aee3afb02ae4c8070fcd59b38386, type: 2}
   - {fileID: 11400000, guid: 8d35f542b451bff45ae466153b956c62, type: 2}
   - {fileID: 11400000, guid: f50701ec83dc0e74eb8f0ec4580e3ac9, type: 2}
+  uiSkin: {fileID: 11400000, guid: b7c0d9a73aa46434ea279c621a592c69, type: 2}

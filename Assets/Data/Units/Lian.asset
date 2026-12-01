@@ -22,8 +22,11 @@ MonoBehaviour:
   - indomitable
   displayName: "\uB9AC\uC548"
   color: {r: 0.45, g: 0.6, b: 0.95, a: 1}
-  portrait: {fileID: 0}
-  boardSprite: {fileID: 0}
+  portrait: {fileID: 21300000, guid: 61cd86a7925a69443a6f6c8de9699cfc, type: 3}
+  boardSprite: {fileID: 21300000, guid: deb200fc460a6e649857c950843ddd38, type: 3}
+  boardBack: {fileID: 0}
+  boardLeft: {fileID: 0}
+  boardRight: {fileID: 0}
   cards:
   - {fileID: 11400000, guid: 2caa1ad466fcf17418145b8a6358ab98, type: 2}
   - {fileID: 11400000, guid: 6f0fb434a8a178446b4ef8748d62137f, type: 2}

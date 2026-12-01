@@ -25,7 +25,7 @@ namespace ProjectS.Presentation.Flow
     public sealed class StageFlowController
     {
         private readonly GameCatalogAsset catalog;
-        private readonly Camera camera;
+        private readonly CameraRig rig;
         private readonly SaveStore save;
         private readonly bool showQueue;
 
@@ -38,10 +38,10 @@ namespace ProjectS.Presentation.Flow
 
         public FlowPhase Phase { get; private set; }
 
-        public StageFlowController(GameCatalogAsset catalog, Camera camera, SaveStore save, bool showQueue, ulong seed)
+        public StageFlowController(GameCatalogAsset catalog, CameraRig rig, SaveStore save, bool showQueue, ulong seed)
         {
             this.catalog = catalog;
-            this.camera = camera;
+            this.rig = rig;
             this.save = save;
             this.showQueue = showQueue;
             this.seed = seed;
@@ -98,7 +98,7 @@ namespace ProjectS.Presentation.Flow
         private void ShowPlacement()
         {
             if (placements.Count != party.Count) placements = AutoPlacements(Stage, party.Count).ToList();
-            var screen = PlacementScreen.Create(Stage, party, placements, camera);
+            var screen = PlacementScreen.Create(Stage, party, placements, rig, catalog.UiSkin);
             screen.Back += ShowDeck;
             screen.Confirmed += chosen =>
             {
@@ -110,7 +110,7 @@ namespace ProjectS.Presentation.Flow
 
         private void StartBattle()
         {
-            var battle = BattleScreen.Create(MakeLaunch(), camera, showQueue);
+            var battle = BattleScreen.Create(MakeLaunch(), rig, showQueue, catalog.UiSkin);
             battle.Finished += (screen, report) =>
             {
                 var manager = screen.Session.Manager;
@@ -123,11 +123,24 @@ namespace ProjectS.Presentation.Flow
 
         private void ShowSettlement(BattleReport report)
         {
-            var screen = SettlementScreen.Create(Stage.DisplayName, report);
+            var screen = SettlementScreen.Create(Stage.DisplayName, report, catalog.UiSkin);
             screen.Retry += () =>
             {
                 seed++;
                 StartBattle();
+            };
+            screen.NextBattle += () =>
+            {
+                // 다음 스테이지가 있으면 그 스테이지의 편성으로, 없으면 스테이지 선택으로
+                if (stageIndex + 1 >= catalog.Stages.Count || catalog.Stages[stageIndex + 1] == null)
+                {
+                    ShowStageSelect();
+                    return;
+                }
+
+                stageIndex++;
+                placements.Clear();
+                ShowParty();
             };
             screen.ToStageSelect += ShowStageSelect;
             Switch(FlowPhase.Settlement, screen.gameObject);

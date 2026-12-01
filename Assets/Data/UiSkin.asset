@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e622d8ba4f61fd47b0f66738deccd72, type: 3}
+  m_Name: UiSkin
+  m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.UiSkinAsset
+  battleStagePanel: {fileID: 21300000, guid: b7db12e527c1b6e48b7f8c7e8774340d, type: 3}
+  battleTurnPanel: {fileID: 21300000, guid: e7f1376f86b469d4e8d6adcbeb3f95b0, type: 3}
+  battleUnitPanel: {fileID: 21300000, guid: 0be1744a81ba59b4b862bb7535b0d72b, type: 3}
+  battleEndTurnButton: {fileID: 21300000, guid: 47fe8c8f4dfcaaa43b1640067fab17ff, type: 3}
+  stageSelectTitle: {fileID: 21300000, guid: 7fafc19a58b0f724fbd16756ba994764, type: 3}
+  stageButton: {fileID: 21300000, guid: 501f0622849ba6841bfaed9b4e402c2d, type: 3}
+  stageButtonSelected: {fileID: 21300000, guid: 4ca413a2bd512bc468d3ec108d178b3c, type: 3}
+  battleStartButton: {fileID: 21300000, guid: aea16b814b7900f4a9c46b5987816e14, type: 3}
+  confirmButton: {fileID: 21300000, guid: 43ac31757f17bd54595ba8a17b59803c, type: 3}
+  victoryTitle: {fileID: 21300000, guid: 4a6b481748140cb42939178455a09443, type: 3}
+  homeButton: {fileID: 21300000, guid: d4e026ec864f13c4b9b2b7cde0acd5f6, type: 3}
+  nextBattleButton: {fileID: 21300000, guid: f3bfd1eacffecb0488759682b8c77ee7, type: 3}

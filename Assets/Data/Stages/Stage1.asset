@@ -17,6 +17,7 @@ MonoBehaviour:
   mission: "10\uD134 \uC548\uC5D0 \uBAA8\uB4E0 \uC801 \uC81C\uAC70"
   width: 20
   height: 20
+  groundTile: {fileID: 21300000, guid: 21efc192e1008884db0acdb12d648bd0, type: 3}
   enemies:
   - unit: {fileID: 11400000, guid: 6fa6a8f36410753458400819cf089229, type: 2}
     x: 1

@@ -55,6 +55,15 @@ namespace ProjectS.Presentation.Battle
         private static Sprite Make(Texture2D tex, int pixelsPerUnit) =>
             Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), pixelsPerUnit);
 
+        /// <summary>그림의 긴 변이 size(월드 유닛)가 되게 맞추는 배율. PPU 와 상관없이 칸에 맞춘다 (PPU [미정], 14.3.2).</summary>
+        public static float FitScale(Sprite sprite, float size)
+        {
+            if (sprite == null) return size;
+            var bounds = sprite.bounds.size;
+            float longest = Mathf.Max(bounds.x, bounds.y);
+            return longest <= 0f ? size : size / longest;
+        }
+
         public static SpriteRenderer Renderer(string name, Transform parent, Sprite sprite, Color color, int order, Vector3 local,
             float scale = 1f)
         {
@@ -87,7 +96,8 @@ namespace ProjectS.Presentation.Battle
         public int Width { get; private set; }
         public int Height { get; private set; }
 
-        public void Build(int width, int height)
+        /// <param name="ground">바닥 타일 그림 (스테이지 정의). 없으면 색 칸.</param>
+        public void Build(int width, int height, Sprite ground = null)
         {
             Width = width;
             Height = height;
@@ -98,7 +108,11 @@ namespace ProjectS.Presentation.Battle
             for (int x = 0; x < width; x++)
             {
                 var pos = World(new GridCoord(x, y));
-                RuntimeSprites.Renderer($"T{x},{y}", tiles, RuntimeSprites.Square, (x + y) % 2 == 0 ? TileA : TileB, 0, pos, 0.97f);
+                if (ground != null)
+                    RuntimeSprites.Renderer($"T{x},{y}", tiles, ground, (x + y) % 2 == 0 ? Color.white : new Color(0.9f, 0.9f, 0.9f), 0, pos,
+                        RuntimeSprites.FitScale(ground, 1f));
+                else
+                    RuntimeSprites.Renderer($"T{x},{y}", tiles, RuntimeSprites.Square, (x + y) % 2 == 0 ? TileA : TileB, 0, pos, 0.97f);
                 var mark = RuntimeSprites.Renderer($"M{x},{y}", tiles, RuntimeSprites.Square, Color.clear, 1, pos, 0.97f);
                 mark.enabled = false;
                 marks[x, y] = mark;

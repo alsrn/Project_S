@@ -8,6 +8,7 @@ using ProjectS.Core.Display;
 using ProjectS.Core.Rules;
 using ProjectS.Core.State;
 using ProjectS.Core.Visibility;
+using ProjectS.Presentation.Definitions;
 using ProjectS.Presentation.Playback;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -65,24 +66,26 @@ namespace ProjectS.Presentation.Battle
         public BattleSession Session => session;
 
         /// <param name="showQueue">Queue 목록 표시 (디버그용, 완성본에서는 끈다)</param>
-        public static BattleScreen Create(BattleLaunch launch, Camera camera, bool showQueue)
+        /// <param name="skin">화면 그림 모음 (없어도 된다)</param>
+        public static BattleScreen Create(BattleLaunch launch, CameraRig rig, bool showQueue, UiSkinAsset skin = null)
         {
             var go = new GameObject("BattleScreen");
             var screen = go.AddComponent<BattleScreen>();
-            screen.Init(launch, camera, showQueue);
+            screen.Init(launch, rig, showQueue, skin);
             return screen;
         }
 
-        private void Init(BattleLaunch launch, Camera camera, bool showQueue)
+        private void Init(BattleLaunch launch, CameraRig cameraRig, bool showQueue, UiSkinAsset skin)
         {
-            cam = camera;
+            rig = cameraRig;
+            cam = rig.Camera;
             built = BattleBuilder.Build(launch);
 
             board = new GameObject("Board").AddComponent<BoardView>();
             board.transform.SetParent(transform, false);
-            board.Build(built.Stage.Width, built.Stage.Height);
+            board.Build(built.Stage.Width, built.Stage.Height, built.Stage.GroundTile);
 
-            hud = BattleHud.Create(cam);
+            hud = BattleHud.Create(cam, skin);
             hud.transform.SetParent(transform, false);
             hud.CardClicked += OnCardClicked;
             hud.EndTurnClicked += OnEndTurn;
@@ -90,7 +93,7 @@ namespace ProjectS.Presentation.Battle
             hud.SetQueueVisible(showQueue);
 
             var log = new UnityBattleLog();
-            presenter = new BoardPresenter(board, hud, built);
+            presenter = new BoardPresenter(board, hud, built, rig.Shake);
             watchdog = new BoundaryWatchdog(presenter, log) { MaxSeconds = 15f };
             session = new BattleSession(built, watchdog, log);
             session.Manager.RequestRejected += n =>
@@ -98,8 +101,6 @@ namespace ProjectS.Presentation.Battle
                 if (n.Request.Args.Source == ActionSource.Player) hud.Toast(n.Reason);
             };
 
-            rig = cam.GetComponent<CameraRig>();
-            if (rig == null) rig = cam.gameObject.AddComponent<CameraRig>();
             rig.Fit(built.Stage.Width, built.Stage.Height);
 
             selected = built.Party.FirstOrDefault();
@@ -399,7 +400,7 @@ namespace ProjectS.Presentation.Battle
             var spKey = ResourceKey.ForTeam(ResourceKind.Sp, Team.Player);
             var sp = snapshot.GetResource(spKey);
             string limit = stage.TurnLimit > 0 ? $" / {stage.TurnLimit}" : "";
-            hud.SetTop($"{stage.DisplayName}   <color=#a0a6b0>{stage.Mission}</color>",
+            hud.SetTop($"<size=28><b>{stage.DisplayName}</b></size>\n<color=#a0a6b0>{stage.Mission}</color>",
                 $"턴 {turn.TurnNumber}{limit} · {(turn.ActiveTeam == Team.Player ? "플레이어 턴" : "적 턴")}",
                 $"SP {sp.Available} / {stage.SpMax}");
 
@@ -414,7 +415,8 @@ namespace ProjectS.Presentation.Battle
                     view.Team == Team.Player ? new Color(0.8f, 0.9f, 1f) : new Color(1f, 0.8f, 0.75f));
             }
 
-            hud.SetUnitInfo(selected.IsValid ? UnitInfo(snapshot, selected) : null);
+            built.UnitAssets.TryGetValue(selected, out var selectedAsset);
+            hud.SetUnitInfo(selected.IsValid ? UnitInfo(snapshot, selected) : null, selectedAsset != null ? selectedAsset.BoardSprite : null);
 
             handRefresh -= dt;
             if (handRefresh <= 0f)

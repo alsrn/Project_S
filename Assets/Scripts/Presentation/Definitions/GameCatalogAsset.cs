@@ -22,9 +22,13 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("공용 카드 (주인 없음)")]
         [SerializeField] private List<CardDefinitionAsset> commonCards = new List<CardDefinitionAsset>();
 
+        [Tooltip("화면 그림 모음. 비우면 모든 화면이 기본 색 상자로 나온다")]
+        [SerializeField] private UiSkinAsset uiSkin;
+
         public IReadOnlyList<StageDefinitionAsset> Stages => stages;
         public IReadOnlyList<UnitDefinitionAsset> Characters => characters;
         public IReadOnlyList<CardDefinitionAsset> CommonCards => commonCards;
+        public UiSkinAsset UiSkin => uiSkin;
 
         /// <summary>이 스테이지(0부터)에서 쓸 수 있는 캐릭터인지.</summary>
         public bool IsUnlocked(int characterIndex, int stageIndex) =>

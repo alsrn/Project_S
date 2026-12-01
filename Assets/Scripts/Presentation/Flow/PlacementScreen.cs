@@ -29,6 +29,7 @@ namespace ProjectS.Presentation.Flow
         private Camera cam;
         private BoardView board;
         private readonly List<SpriteRenderer> allyPieces = new List<SpriteRenderer>();
+        private readonly List<float> allyScales = new List<float>();
         private readonly List<Text> allyLabels = new List<Text>();
         private readonly List<(Text label, Vector3 world)> enemyLabels = new List<(Text, Vector3)>();
         private readonly List<Button> slotButtons = new List<Button>();
@@ -36,29 +37,27 @@ namespace ProjectS.Presentation.Flow
         private Button start;
 
         public static PlacementScreen Create(StageDefinitionAsset stage, IReadOnlyList<UnitDefinitionAsset> party,
-            IReadOnlyList<GridCoord> initial, Camera camera)
+            IReadOnlyList<GridCoord> initial, CameraRig rig, UiSkinAsset skin = null)
         {
             var screen = new GameObject("Placement").AddComponent<PlacementScreen>();
-            screen.Init(stage, party, initial, camera);
+            screen.Init(stage, party, initial, rig, skin != null ? skin : ScriptableObject.CreateInstance<UiSkinAsset>());
             return screen;
         }
 
         private void Init(StageDefinitionAsset stageAsset, IReadOnlyList<UnitDefinitionAsset> members, IReadOnlyList<GridCoord> initial,
-            Camera camera)
+            CameraRig rig, UiSkinAsset skin)
         {
             stage = stageAsset;
             party = members;
-            cam = camera;
+            cam = rig.Camera;
             placements = new GridCoord?[party.Count];
             for (int i = 0; i < party.Count && i < initial.Count; i++) placements[i] = initial[i];
 
             board = new GameObject("Board").AddComponent<BoardView>();
             board.transform.SetParent(transform, false);
-            board.Build(stage.Width, stage.Height);
+            board.Build(stage.Width, stage.Height, stage.GroundTile);
             board.SetMarks(stage.DeployTiles().ToDictionary(c => c, _ => TileMark.Deploy));
 
-            var rig = cam.GetComponent<CameraRig>();
-            if (rig == null) rig = cam.gameObject.AddComponent<CameraRig>();
             rig.Fit(stage.Width, stage.Height);
 
             UiKit.EnsureEventSystem();
@@ -69,7 +68,9 @@ namespace ProjectS.Presentation.Flow
             foreach (var e in stage.Enemies.Where(e => e.unit != null))
             {
                 var world = BoardView.World(e.Coord);
-                RuntimeSprites.Renderer("Enemy", board.transform, RuntimeSprites.Circle, new Color(1f, 0.4f, 0.35f), 11, world, 0.78f);
+                var art = e.unit.BoardSprite;
+                RuntimeSprites.Renderer("Enemy", board.transform, art != null ? art : RuntimeSprites.Circle,
+                    art != null ? Color.white : new Color(1f, 0.4f, 0.35f), 11, world, art != null ? RuntimeSprites.FitScale(art, 0.95f) : 0.78f);
                 enemyLabels.Add((Label(e.unit.DisplayName, new Color(1f, 0.8f, 0.75f)), world));
             }
 
@@ -77,6 +78,7 @@ namespace ProjectS.Presentation.Flow
             {
                 allyPieces.Add(RuntimeSprites.Renderer($"Ally {i}", board.transform, party[i].BoardSprite != null ? party[i].BoardSprite : RuntimeSprites.Circle,
                     party[i].BoardSprite != null ? Color.white : party[i].Color, 11, Vector3.zero, 0.78f));
+                allyScales.Add(party[i].BoardSprite != null ? RuntimeSprites.FitScale(party[i].BoardSprite, 0.95f) : 0.78f);
                 allyLabels.Add(Label(party[i].DisplayName, new Color(0.8f, 0.9f, 1f)));
             }
 
@@ -102,8 +104,8 @@ namespace ProjectS.Presentation.Flow
 
             var back = UiKit.Button(panel, "뒤로", () => Back?.Invoke(), 22);
             ((RectTransform)back.transform).sizeDelta = new Vector2(0, 56);
-            start = UiKit.Button(root, "전투 시작", () => Confirmed?.Invoke(placements.Select(p => p.Value).ToList()), 28);
-            ((RectTransform)start.transform).PlaceAt(new Vector2(1, 0), new Vector2(-20, 30), new Vector2(240, 90));
+            start = UiKit.ImageButton(root, skin.battleStartButton, "전투 시작", () => Confirmed?.Invoke(placements.Select(p => p.Value).ToList()), 28);
+            ((RectTransform)start.transform).PlaceAt(new Vector2(1, 0), new Vector2(-20, 30), new Vector2(250, 103));
             Refresh();
         }
 
@@ -138,7 +140,7 @@ namespace ProjectS.Presentation.Flow
                 bool placed = placements[i].HasValue;
                 allyPieces[i].enabled = placed;
                 if (placed) allyPieces[i].transform.position = BoardView.World(placements[i].Value);
-                allyPieces[i].transform.localScale = Vector3.one * (i == selected ? 0.9f : 0.78f);
+                allyPieces[i].transform.localScale = Vector3.one * allyScales[i] * (i == selected ? 1.15f : 1f);
                 SetLabel(allyLabels[i], placed, placed ? BoardView.World(placements[i].Value) : Vector3.zero);
             }
 

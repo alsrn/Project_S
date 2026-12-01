@@ -22,8 +22,11 @@ MonoBehaviour:
   - frenzy
   displayName: "\uD074\uB808\uC5B4"
   color: {r: 0.95, g: 0.45, b: 0.4, a: 1}
-  portrait: {fileID: 0}
-  boardSprite: {fileID: 0}
+  portrait: {fileID: 21300000, guid: faff7f2243cbab94f8cec9da6f052685, type: 3}
+  boardSprite: {fileID: 21300000, guid: 539265c486f364342b2bf5a424b1382f, type: 3}
+  boardBack: {fileID: 0}
+  boardLeft: {fileID: 0}
+  boardRight: {fileID: 0}
   cards:
   - {fileID: 11400000, guid: fef465fb5cc37ff44b80d383cffbbc8b, type: 2}
   - {fileID: 11400000, guid: 3aa4d345d084af14790ad7bc4fa3a7bf, type: 2}

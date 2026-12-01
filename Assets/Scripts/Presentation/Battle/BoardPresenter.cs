@@ -41,15 +41,18 @@ namespace ProjectS.Presentation.Battle
         private readonly IBattleFx fx;
         private readonly BuiltBattle built;
         private readonly List<Playback> active = new List<Playback>();
+        private readonly Action<float> shake;
 
         /// <summary>연출 속도 배율 (1 = 기본). 빨리 감기용.</summary>
         public float Speed { get; set; } = 1f;
 
-        public BoardPresenter(BoardView board, IBattleFx fx, BuiltBattle built)
+        /// <param name="shake">화면 흔들기 (CameraRig.Shake). 없어도 된다.</param>
+        public BoardPresenter(BoardView board, IBattleFx fx, BuiltBattle built, Action<float> shake = null)
         {
             this.board = board;
             this.fx = fx;
             this.built = built;
+            this.shake = shake;
         }
 
         public bool IsPlaying => active.Count > 0;
@@ -100,7 +103,11 @@ namespace ProjectS.Presentation.Battle
                     p.Steps.Add(new Step
                     {
                         Duration = MoveSecondsPerTile,
-                        Start = () => Hold(p, view),
+                        Start = () =>
+                        {
+                            Hold(p, view);
+                            view.Face(to - from);
+                        },
                         Update = t => view.MoveTo(Vector3.Lerp(from, to, t)),
                     });
                     break;
@@ -116,7 +123,12 @@ namespace ProjectS.Presentation.Battle
                         Duration = 0.25f,
                         Start = () =>
                         {
-                            if (damage) view.Flash();
+                            if (damage)
+                            {
+                                view.Flash();
+                                // 최대 HP 의 10% 를 넘는 피해부터 세게 흔든다 [임시 연출값]
+                                shake?.Invoke(amount * 10 >= view.Last.MaxHp ? 0.6f : 0.25f);
+                            }
                             fx.Float(view.WorldPosition, damage ? $"-{amount}" : $"+{amount}",
                                 damage ? new Color(1f, 0.35f, 0.3f) : new Color(0.4f, 1f, 0.5f));
                         },

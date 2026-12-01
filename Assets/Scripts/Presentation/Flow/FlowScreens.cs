@@ -17,16 +17,19 @@ namespace ProjectS.Presentation.Flow
     {
         protected RectTransform Content { get; private set; }
         protected RectTransform Buttons { get; private set; }
+        protected UiSkinAsset Skin { get; private set; }
         private Text subtitle;
+        private Text titleText;
 
-        protected void BuildFrame(string title, bool opaque = true)
+        protected void BuildFrame(string title, UiSkinAsset skin, bool opaque = true)
         {
+            Skin = skin != null ? skin : ScriptableObject.CreateInstance<UiSkinAsset>();
             UiKit.EnsureEventSystem();
             var canvas = UiKit.Canvas(GetType().Name, 20, transform);
             var root = (RectTransform)canvas.transform;
             if (opaque) UiKit.Panel("Background", root, new Color(0.06f, 0.07f, 0.09f, 1f)).rectTransform.Fill();
 
-            var titleText = UiKit.Label(root, title, 44, TextAnchor.MiddleLeft, UiKit.AccentColor);
+            titleText = UiKit.Label(root, title, 44, TextAnchor.MiddleLeft, UiKit.AccentColor);
             titleText.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(60, -110), new Vector2(-60, -30));
             subtitle = UiKit.Label(root, "", 22, TextAnchor.MiddleLeft, UiKit.MutedText);
             subtitle.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(60, -150), new Vector2(-60, -110));
@@ -43,10 +46,22 @@ namespace ProjectS.Presentation.Flow
 
         protected void SetSubtitle(string text) => subtitle.text = text;
 
-        protected Button AddButton(string text, Action onClick, float width = 240)
+        /// <summary>제목 자리에 그림을 쓴다 (그림이 있을 때만).</summary>
+        protected void SetTitleImage(Sprite sprite)
         {
-            var button = UiKit.Button(Buttons, text, onClick, 26);
-            ((RectTransform)button.transform).sizeDelta = new Vector2(width, 80);
+            if (sprite == null) return;
+            titleText.enabled = false;
+            var image = UiKit.Picture(titleText.transform.parent, sprite, Color.clear);
+            image.rectTransform.Place(new Vector2(0, 1), new Vector2(0.5f, 1), new Vector2(60, -100), new Vector2(0, -40));
+            image.preserveAspect = true;
+            image.rectTransform.pivot = new Vector2(0, 0.5f);
+        }
+
+        /// <param name="sprite">글자 있는 버튼 그림 (없으면 글자 버튼)</param>
+        protected Button AddButton(string text, Action onClick, float width = 240, Sprite sprite = null)
+        {
+            var button = UiKit.ImageButton(Buttons, sprite, text, onClick, 26);
+            ((RectTransform)button.transform).sizeDelta = sprite != null ? new Vector2(sprite.rect.width * 100f / sprite.rect.height, 100) : new Vector2(width, 80);
             return button;
         }
 
@@ -84,7 +99,8 @@ namespace ProjectS.Presentation.Flow
         public static StageSelectScreen Create(GameCatalogAsset catalog, SaveStore save)
         {
             var screen = new GameObject("StageSelect").AddComponent<StageSelectScreen>();
-            screen.BuildFrame("스테이지 선택");
+            screen.BuildFrame("스테이지 선택", catalog.UiSkin);
+            screen.SetTitleImage(screen.Skin.stageSelectTitle);
             screen.SetSubtitle("스테이지를 고르세요");
             var column = Column(screen.Content, 16);
             for (int i = 0; i < catalog.Stages.Count; i++)
@@ -97,7 +113,8 @@ namespace ProjectS.Presentation.Flow
                 string label = $"{stage.DisplayName}    <size=20><color=#a0a6b0>{stage.Mission}</color></size>" +
                                (cleared ? "   <color=#7fd88a>클리어</color>" : "");
                 var button = UiKit.Button(column, unlocked ? label : $"{stage.DisplayName}  (잠김)", () => screen.StageChosen?.Invoke(index), 28);
-                ((RectTransform)button.transform).sizeDelta = new Vector2(1100, 90);
+                ((RectTransform)button.transform).sizeDelta = new Vector2(1100, 110);
+                button.image.Skin(cleared ? screen.Skin.stageButtonSelected : screen.Skin.stageButton);
                 button.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleLeft;
                 button.GetComponentInChildren<Text>().rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(30, 0), Vector2.zero);
                 button.interactable = unlocked;
@@ -124,7 +141,7 @@ namespace ProjectS.Presentation.Flow
             var screen = new GameObject("Party").AddComponent<PartyScreen>();
             var stage = catalog.Stages[stageIndex];
             screen.size = stage.PartySize;
-            screen.BuildFrame("캐릭터 편성");
+            screen.BuildFrame("캐릭터 편성", catalog.UiSkin);
             var row = Row(screen.Content, 24, TextAnchor.UpperCenter);
             for (int i = 0; i < catalog.Characters.Count; i++)
             {
@@ -139,7 +156,7 @@ namespace ProjectS.Presentation.Flow
             int unlocked = Enumerable.Range(0, catalog.Characters.Count).Count(i => catalog.Characters[i] != null && catalog.IsUnlocked(i, stageIndex));
             screen.size = Math.Min(screen.size, unlocked);
             screen.AddButton("뒤로", () => screen.Back?.Invoke(), 180);
-            screen.next = screen.AddButton("다음: 덱 편성", () => screen.Confirmed?.Invoke(screen.picked.ToList()));
+            screen.next = screen.AddButton("다음: 덱 편성", () => screen.Confirmed?.Invoke(screen.picked.ToList()), sprite: screen.Skin.confirmButton);
             screen.Refresh();
             return screen;
         }
@@ -210,7 +227,7 @@ namespace ProjectS.Presentation.Flow
             Func<CardDefinitionAsset, int> initialCount)
         {
             var screen = new GameObject("Deck").AddComponent<DeckScreen>();
-            screen.BuildFrame("공용 덱 편성");
+            screen.BuildFrame("공용 덱 편성", catalog.UiSkin);
             var columns = Row(screen.Content, 40);
 
             var common = Column(columns, 10);
@@ -235,7 +252,8 @@ namespace ProjectS.Presentation.Flow
             }
 
             screen.AddButton("뒤로", () => screen.Back?.Invoke(), 180);
-            screen.AddButton("다음: 배치", () => screen.Confirmed?.Invoke(new Dictionary<CardDefinitionAsset, int>(screen.counts)));
+            screen.AddButton("다음: 배치", () => screen.Confirmed?.Invoke(new Dictionary<CardDefinitionAsset, int>(screen.counts)),
+                sprite: screen.Skin.confirmButton);
             screen.Refresh();
             return screen;
         }
@@ -271,22 +289,32 @@ namespace ProjectS.Presentation.Flow
         }
     }
 
-    /// <summary>결산. 다시 시도(같은 편성, 발견 기록 유지) 또는 스테이지 선택으로.</summary>
+    /// <summary>결산. 승리면 다음 전투(다음 스테이지 편성) 또는 홈, 패배면 다시 시도(같은 편성, 발견 기록 유지) 또는 홈.</summary>
     public sealed class SettlementScreen : FlowScreen
     {
         public event Action Retry;
+        public event Action NextBattle;
         public event Action ToStageSelect;
 
-        public static SettlementScreen Create(string stageName, BattleReport report)
+        public static SettlementScreen Create(string stageName, BattleReport report, UiSkinAsset skin)
         {
             var screen = new GameObject("Settlement").AddComponent<SettlementScreen>();
-            screen.BuildFrame($"결산 — {stageName}");
+            screen.BuildFrame($"결산 — {stageName}", skin);
             screen.SetSubtitle(report.Victory ? "임무 완료" : "임무 실패");
 
             var column = Column(screen.Content, 14);
             var title = UiKit.Label(column, report.Victory ? "승리" : "패배", 80, TextAnchor.MiddleLeft,
                 report.Victory ? UiKit.AccentColor : new Color(0.9f, 0.4f, 0.4f));
             title.rectTransform.sizeDelta = new Vector2(1200, 110);
+            if (report.Victory && screen.Skin.victoryTitle != null)
+            {
+                title.enabled = false;
+                var image = UiKit.Picture(title.transform, screen.Skin.victoryTitle, Color.clear);
+                image.rectTransform.Place(Vector2.zero, new Vector2(0, 1), Vector2.zero, new Vector2(0, 0));
+                image.rectTransform.sizeDelta = new Vector2(110 * screen.Skin.victoryTitle.rect.width / screen.Skin.victoryTitle.rect.height, 0);
+                image.rectTransform.pivot = new Vector2(0, 0.5f);
+                image.preserveAspect = true;
+            }
             var lines = new List<string>
             {
                 report.Reason,
@@ -300,8 +328,9 @@ namespace ProjectS.Presentation.Flow
             var body = UiKit.Label(column, string.Join("\n", lines), 26, TextAnchor.UpperLeft);
             body.rectTransform.sizeDelta = new Vector2(1200, 500);
 
-            screen.AddButton("다시 시도", () => screen.Retry?.Invoke());
-            screen.AddButton("스테이지 선택", () => screen.ToStageSelect?.Invoke());
+            if (report.Victory) screen.AddButton("다음 전투", () => screen.NextBattle?.Invoke(), sprite: screen.Skin.nextBattleButton);
+            else screen.AddButton("다시 시도", () => screen.Retry?.Invoke());
+            screen.AddButton("홈으로", () => screen.ToStageSelect?.Invoke(), sprite: screen.Skin.homeButton);
             return screen;
         }
     }

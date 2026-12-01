@@ -4,7 +4,8 @@
     "references": [
         "ProjectS.Presentation",
         "ProjectS.Core",
-        "Unity.RenderPipelines.Universal.2D.Runtime"
+        "Unity.RenderPipelines.Universal.2D.Runtime",
+        "Unity.Cinemachine"
     ],
     "includePlatforms": [
         "Editor"

@@ -133,7 +133,35 @@ namespace ProjectS.Presentation.Ui
             return button;
         }
 
-        public static void SetText(this Button button, string text) => button.GetComponentInChildren<Text>().text = text;
+        public static void SetText(this Button button, string text) => button.GetComponentInChildren<Text>(true).text = text;
+
+        /// <summary>
+        /// 그림 칸(UiSkinAsset)의 그림을 입힌다. 그림이 없으면 아무것도 하지 않는다(기본 색 상자 그대로).
+        /// 9-슬라이스 테두리가 있으면 늘려 쓰고(Sliced), 없으면 그대로 늘린다.
+        /// </summary>
+        public static Image Skin(this Image image, Sprite sprite)
+        {
+            if (sprite == null) return image;
+            image.sprite = sprite;
+            image.color = Color.white;
+            image.type = sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            return image;
+        }
+
+        /// <summary>글자가 그림에 들어 있는 버튼. 그림이 없으면 글자 버튼으로 나온다.</summary>
+        public static Button ImageButton(Transform parent, Sprite sprite, string fallbackText, Action onClick, int size = 20)
+        {
+            var button = Button(parent, fallbackText, onClick, size);
+            if (sprite == null) return button;
+            button.image.Skin(sprite);
+            button.image.preserveAspect = true;
+            button.GetComponentInChildren<Text>().enabled = false;
+            var colors = button.colors;
+            colors.highlightedColor = new Color(1f, 1f, 0.85f, 1f);
+            colors.disabledColor = new Color(0.45f, 0.45f, 0.45f, 0.8f);
+            button.colors = colors;
+            return button;
+        }
 
         /// <summary>그림이 있으면 그림, 없으면 색 칸.</summary>
         public static Image Picture(Transform parent, Sprite sprite, Color fallback)

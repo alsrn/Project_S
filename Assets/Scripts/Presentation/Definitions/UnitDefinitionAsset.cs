@@ -39,8 +39,13 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("스탠딩 일러스트 (편성 화면·정보 창). 없어도 된다")]
         [SerializeField] private Sprite portrait;
 
-        [Tooltip("전장 말 그림. 없으면 색 원으로 그린다")]
+        [Tooltip("전장 말 그림 (앞모습). 없으면 색 원으로 그린다. 칸 크기에 맞춰 줄여 그린다")]
         [SerializeField] private Sprite boardSprite;
+
+        [Tooltip("방향별 그림 (있으면 움직이는 방향에 맞춰 바꾼다). 비우면 앞모습을 쓴다")]
+        [SerializeField] private Sprite boardBack;
+        [SerializeField] private Sprite boardLeft;
+        [SerializeField] private Sprite boardRight;
 
         [Header("카드")]
         [Tooltip("이 캐릭터의 카드 (평타·스킬·궁극기). 덱에 넣는 장 수는 카드마다 정한다")]
@@ -54,6 +59,16 @@ namespace ProjectS.Presentation.Definitions
         public Color Color => color;
         public Sprite Portrait => portrait;
         public Sprite BoardSprite => boardSprite;
+
+        /// <summary>방향별 말 그림. 화면 기준 (아래 = 앞모습). 없으면 앞모습.</summary>
+        public Sprite BoardFacing(Vector2Int screenDirection)
+        {
+            Sprite pick = screenDirection.y > 0 ? boardBack
+                : screenDirection.x < 0 ? boardLeft
+                : screenDirection.x > 0 ? boardRight
+                : boardSprite;
+            return pick != null ? pick : boardSprite;
+        }
         public IReadOnlyList<CardDefinitionAsset> Cards => cards;
         public int MaxHp => maxHp;
         public int Attack => attack;

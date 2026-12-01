@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ProjectS.Core;
+using ProjectS.Presentation.Definitions;
 using ProjectS.Presentation.Ui;
 using UnityEngine;
 using UnityEngine.UI;
@@ -69,6 +70,8 @@ namespace ProjectS.Presentation.Battle
         private RectTransform queuePanel;
         private Text infoText;
         private Image infoPanel;
+        private Image infoPortrait;
+        private UiSkinAsset skin;
         private Text toastText;
         private float toastTime;
         private RectTransform handRow;
@@ -86,12 +89,14 @@ namespace ProjectS.Presentation.Battle
         private readonly Dictionary<UnitId, Text> unitLabels = new Dictionary<UnitId, Text>();
         private readonly List<FloatText> floats = new List<FloatText>();
 
-        public static BattleHud Create(Camera camera)
+        /// <param name="skin">화면 그림 모음. 없거나 칸이 비면 기본 색 상자로 그린다.</param>
+        public static BattleHud Create(Camera camera, UiSkinAsset skin)
         {
             UiKit.EnsureEventSystem();
             var canvas = UiKit.Canvas("BattleHud", 10);
             var hud = canvas.gameObject.AddComponent<BattleHud>();
             hud.cam = camera;
+            hud.skin = skin != null ? skin : ScriptableObject.CreateInstance<UiSkinAsset>();
             hud.Build((RectTransform)canvas.transform);
             return hud;
         }
@@ -101,28 +106,39 @@ namespace ProjectS.Presentation.Battle
             root = canvas;
             labelLayer = UiKit.Rect("UnitLabels", root).Fill();
 
-            // 위쪽 막대: 스테이지·임무 / 턴 / SP
-            var top = UiKit.Panel("Top", root, UiKit.PanelColor).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(0, -56), Vector2.zero);
-            stageText = UiKit.Label(top, "", 20);
-            stageText.rectTransform.Place(Vector2.zero, new Vector2(0.5f, 1), new Vector2(20, 0), Vector2.zero);
-            turnText = UiKit.Label(top, "", 24, TextAnchor.MiddleCenter, UiKit.AccentColor);
-            turnText.rectTransform.Place(new Vector2(0.4f, 0), new Vector2(0.65f, 1));
-            spText = UiKit.Label(top, "", 24, TextAnchor.MiddleRight);
-            spText.rectTransform.Place(new Vector2(0.65f, 0), Vector2.one, Vector2.zero, new Vector2(-20, 0));
+            // 왼쪽 위: 스테이지·임무 (left_up)
+            var stagePanel = UiKit.Panel("Stage", root, UiKit.PanelColor).Skin(skin.battleStagePanel).rectTransform
+                .PlaceAt(new Vector2(0, 1), new Vector2(12, -12), new Vector2(500, 130));
+            stageText = UiKit.Label(stagePanel, "", 22, TextAnchor.MiddleLeft);
+            stageText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(28, 12), new Vector2(-28, -12));
 
-            // 오른쪽: Queue
+            // 위쪽 가운데: 턴 (turn)
+            var turnPanel = UiKit.Panel("Turn", root, UiKit.PanelColor).Skin(skin.battleTurnPanel).rectTransform
+                .PlaceAt(new Vector2(0.5f, 1), new Vector2(0, -8), new Vector2(460, 110));
+            turnText = UiKit.Label(turnPanel, "", 28, TextAnchor.MiddleCenter, UiKit.AccentColor);
+            turnText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20, 18), new Vector2(-20, -10));
+
+            // 오른쪽 위: SP
+            var spPanel = UiKit.Panel("Sp", root, UiKit.PanelColor).rectTransform
+                .PlaceAt(new Vector2(1, 1), new Vector2(-12, -12), new Vector2(260, 70));
+            spText = UiKit.Label(spPanel, "", 30, TextAnchor.MiddleCenter);
+            spText.rectTransform.Fill();
+
+            // 오른쪽: Queue (디버그용)
             var queue = queuePanel = UiKit.Panel("Queue", root, UiKit.PanelColor).rectTransform
-                .PlaceAt(new Vector2(1, 1), new Vector2(-12, -68), new Vector2(330, 380));
+                .PlaceAt(new Vector2(1, 1), new Vector2(-12, -94), new Vector2(330, 360));
             var queueTitle = UiKit.Label(queue, "예약된 행동 (Queue)", 18, TextAnchor.UpperLeft, UiKit.MutedText);
             queueTitle.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(12, -34), new Vector2(-12, -8));
             queueText = UiKit.Label(queue, "", 17, TextAnchor.UpperLeft);
             queueText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(12, 10), new Vector2(-12, -38));
 
-            // 왼쪽 아래: 유닛 정보
-            infoPanel = UiKit.Panel("UnitInfo", root, UiKit.PanelColor);
-            infoPanel.rectTransform.PlaceAt(new Vector2(0, 0), new Vector2(12, 250), new Vector2(360, 230));
+            // 왼쪽 아래: 유닛 정보 (chr_info — 왼쪽 밝은 칸에 말 그림, 오른쪽에 글)
+            infoPanel = UiKit.Panel("UnitInfo", root, UiKit.PanelColor).Skin(skin.battleUnitPanel);
+            infoPanel.rectTransform.PlaceAt(new Vector2(0, 0), new Vector2(12, 250), new Vector2(600, 260));
+            infoPortrait = UiKit.Picture(infoPanel.transform, null, Color.clear);
+            infoPortrait.rectTransform.Place(new Vector2(0.02f, 0.2f), new Vector2(0.2f, 0.92f));
             infoText = UiKit.Label(infoPanel.transform, "", 18, TextAnchor.UpperLeft);
-            infoText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 10), new Vector2(-14, -10));
+            infoText.rectTransform.Place(new Vector2(0.23f, 0), Vector2.one, new Vector2(0, 18), new Vector2(-24, -16));
             infoPanel.gameObject.SetActive(false);
 
             // 아래: 패
@@ -136,8 +152,8 @@ namespace ProjectS.Presentation.Battle
             layout.childControlHeight = false;
             layout.childForceExpandWidth = false;
 
-            endTurn = UiKit.Button(hand, "턴 종료", () => EndTurnClicked?.Invoke(), 26);
-            ((RectTransform)endTurn.transform).PlaceAt(new Vector2(1, 0), new Vector2(-20, 70), new Vector2(190, 96));
+            endTurn = UiKit.ImageButton(hand, skin.battleEndTurnButton, "턴 종료", () => EndTurnClicked?.Invoke(), 26);
+            ((RectTransform)endTurn.transform).PlaceAt(new Vector2(1, 0), new Vector2(-16, 50), new Vector2(240, 124));
 
             toastText = UiKit.Label(root, "", 22, TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.6f));
             toastText.rectTransform.PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 250), new Vector2(1000, 40));
@@ -183,10 +199,12 @@ namespace ProjectS.Presentation.Battle
         /// <summary>Queue 목록은 디버그용이다. 완성본에서는 끄고 Queue 는 화면 밖에서만 돈다.</summary>
         public void SetQueueVisible(bool visible) => queuePanel.gameObject.SetActive(visible);
 
-        public void SetUnitInfo(string text)
+        public void SetUnitInfo(string text, Sprite picture = null)
         {
             infoPanel.gameObject.SetActive(!string.IsNullOrEmpty(text));
             infoText.text = text ?? "";
+            infoPortrait.sprite = picture;
+            infoPortrait.color = picture != null ? Color.white : Color.clear;
         }
 
         public void SetEndTurn(bool enabled, string text)

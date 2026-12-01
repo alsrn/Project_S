@@ -33,6 +33,9 @@ namespace ProjectS.Presentation.Definitions
         [SerializeField, Min(1)] private int width = 20;
         [SerializeField, Min(1)] private int height = 20;
 
+        [Tooltip("바닥 타일 그림. 비우면 색 칸으로 그린다")]
+        [SerializeField] private Sprite groundTile;
+
         [Header("적 (배치 순서 = 이 목록 순서, 12.5)")]
         [SerializeField] private List<EnemyPlacement> enemies = new List<EnemyPlacement>();
 
@@ -60,6 +63,7 @@ namespace ProjectS.Presentation.Definitions
         public string Mission => mission;
         public int Width => width;
         public int Height => height;
+        public Sprite GroundTile => groundTile;
         public IReadOnlyList<EnemyPlacement> Enemies => enemies;
         public int PartySize => partySize;
         public int TurnLimit => turnLimit;
