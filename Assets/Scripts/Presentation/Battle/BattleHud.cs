@@ -23,17 +23,24 @@ namespace ProjectS.Presentation.Battle
         public readonly CardId Id;
         public readonly string Title;
         public readonly int Cost;
+        /// <summary>카드 정의의 비용 (그림에 적힌 값). Cost 와 다르면 바뀐 비용 표식을 단다.</summary>
+        public readonly int BaseCost;
+        /// <summary>예상 피해 (피해 카드만, 아니면 0).</summary>
+        public readonly long Damage;
         public readonly string Owner;
         public readonly string Detail;
         public readonly Sprite Art;
         public readonly bool Usable;
         public readonly bool Armed;
 
-        public HandCard(CardId id, string title, int cost, string owner, string detail, Sprite art, bool usable, bool armed)
+        public HandCard(CardId id, string title, int cost, int baseCost, long damage, string owner, string detail, Sprite art, bool usable,
+            bool armed)
         {
             Id = id;
             Title = title;
             Cost = cost;
+            BaseCost = baseCost;
+            Damage = damage;
             Owner = owner;
             Detail = detail;
             Art = art;
@@ -41,7 +48,7 @@ namespace ProjectS.Presentation.Battle
             Armed = armed;
         }
 
-        public string Signature => $"{Id}|{Title}|{Cost}|{Owner}|{Detail}|{Usable}|{Armed}";
+        public string Signature => $"{Id}|{Title}|{Cost}|{Damage}|{Owner}|{Detail}|{Usable}|{Armed}";
     }
 
     /// <summary>
@@ -299,30 +306,40 @@ namespace ProjectS.Presentation.Battle
             foreach (var card in cards) CreateCard(card);
         }
 
+        /// <summary>
+        /// 패의 카드: 칸 전체가 카드 그림 (그림이 없으면 글자 카드). 쓸 수 없으면 어둡게, 고른 카드는 노란 테두리.
+        /// 그림에 없는 값만 표식으로 단다: 예상 피해(아래), 바뀐 비용(오른쪽 위). 가리키면 크게 보여 준다.
+        /// </summary>
         private void CreateCard(HandCard card)
         {
+            const float height = 220f;
             var id = card.Id;
-            var button = UiKit.Button(handRow, "", () => CardClicked?.Invoke(id));
-            var rect = (RectTransform)button.transform;
-            rect.sizeDelta = new Vector2(150, 210);
-            var image = button.GetComponent<Image>();
-            image.color = card.Armed ? new Color(0.55f, 0.45f, 0.15f) : card.Usable ? UiKit.ButtonColor : new Color(0.16f, 0.17f, 0.2f);
-            Destroy(button.GetComponentInChildren<Text>().gameObject);
-
-            var cost = UiKit.Label(rect, card.Cost.ToString(), 30, TextAnchor.UpperLeft, UiKit.AccentColor);
-            cost.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(10, -42), new Vector2(-10, -4));
-            var owner = UiKit.Label(rect, card.Owner, 15, TextAnchor.UpperRight, UiKit.MutedText);
-            owner.rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(10, -30), new Vector2(-8, -8));
-            if (card.Art != null)
+            var image = CardView.Create(handRow, card.Art, height, card.Title, card.Cost, card.Detail, card.Owner);
+            var button = image.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(() => CardClicked?.Invoke(id));
+            var colors = button.colors;
+            colors.highlightedColor = new Color(1.1f, 1.1f, 1.1f, 1f);
+            button.colors = colors;
+            if (!card.Usable) image.color *= new Color(0.5f, 0.5f, 0.5f, 1f);
+            if (card.Armed)
             {
-                var art = UiKit.Picture(rect, card.Art, Color.clear);
-                art.rectTransform.Place(new Vector2(0, 0.45f), new Vector2(1, 0.8f), new Vector2(8, 0), new Vector2(-8, 0));
+                var outline = image.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(1f, 0.85f, 0.25f, 1f);
+                outline.effectDistance = new Vector2(5, 5);
             }
 
-            var title = UiKit.Label(rect, card.Title, 20, TextAnchor.MiddleCenter);
-            title.rectTransform.Place(new Vector2(0, 0.38f), new Vector2(1, 0.62f), new Vector2(6, 0), new Vector2(-6, 0));
-            var detail = UiKit.Label(rect, card.Detail, 15, TextAnchor.UpperCenter, card.Usable ? UiKit.TextColor : UiKit.MutedText);
-            detail.rectTransform.Place(Vector2.zero, new Vector2(1, 0.38f), new Vector2(8, 6), new Vector2(-8, 0));
+            if (card.Art != null && !string.IsNullOrEmpty(card.Owner) && card.Owner != "공용")
+                CardView.Badge(image.transform, card.Owner, new Vector2(0.5f, 1f), UiKit.TextColor, 14);
+            if (card.Damage > 0)
+                CardView.Badge(image.transform, $"피해 {card.Damage}", new Vector2(0.5f, 0.03f), UiKit.AccentColor, 18);
+            if (card.Cost != card.BaseCost)
+                CardView.Badge(image.transform, card.Cost.ToString(), new Vector2(0.97f, 0.95f),
+                    card.Cost < card.BaseCost ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.5f, 0.45f), 24);
+
+            string extra = card.Damage > 0 ? $"예상 피해 {card.Damage}" : null;
+            if (card.Cost != card.BaseCost) extra = (extra != null ? extra + "   " : "") + $"비용 {card.BaseCost} → {card.Cost}";
+            var c = card;
+            CardHover.Attach(image, root, (parent, h) => CardView.Create(parent, c.Art, h, c.Title, c.Cost, c.Detail, c.Owner), extra);
         }
 
         /// <summary>말 위의 이름표. 매 프레임 월드 위치를 받아 화면 좌표로 옮긴다.</summary>
@@ -340,7 +357,7 @@ namespace ProjectS.Presentation.Battle
             if (!visible) return;
             label.text = text;
             label.color = color;
-            label.rectTransform.anchoredPosition = ToCanvas(world + new Vector3(0, 0.62f, 0));
+            label.rectTransform.anchoredPosition = ToCanvas(world);
         }
 
         private Vector2 ToCanvas(Vector3 world)

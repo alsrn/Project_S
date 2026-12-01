@@ -77,7 +77,7 @@ namespace ProjectS.Presentation.Battle
                 built.CardAssets.TryGetValue(((CardActionDefinition)action.Definition).Card.Id, out var ult);
                 // 궁극기: 시전자에게 줌인 → 컷씬 → (결과 재생) → 원래 보던 곳으로 줌아웃
                 if (caster != null && rig != null)
-                    p.Steps.Add(new Step { Duration = 0.45f, Start = () => rig.PushView(caster.WorldPosition, UltimateRadius) });
+                    p.Steps.Add(new Step { Duration = 0.45f, Start = () => rig.PushView(caster.Center, UltimateRadius) });
                 p.Steps.Add(new Step
                 {
                     Duration = CutsceneSeconds,
@@ -97,7 +97,7 @@ namespace ProjectS.Presentation.Battle
                     {
                         caster.Flash();
                         caster.PlayOnce(attack);
-                        fx.Float(caster.WorldPosition, action.Definition.Name, new Color(1f, 0.95f, 0.7f));
+                        fx.Float(caster.Center, action.Definition.Name, new Color(1f, 0.95f, 0.7f));
                     },
                 });
             }
@@ -107,7 +107,7 @@ namespace ProjectS.Presentation.Battle
             // 아군 이동: 움직이는 말을 반경 10~13칸으로 따라간다 (CLAUDE.md 카메라 연출 기준)
             if (rig != null && action.Definition.Category == ActionCategory.Move && action.Args.Team == Team.Player && caster != null)
             {
-                p.Steps.Insert(0, new Step { Duration = 0f, Start = () => rig.Track(() => caster.WorldPosition, MoveTrackRadius) });
+                p.Steps.Insert(0, new Step { Duration = 0f, Start = () => rig.Track(() => caster.Center, MoveTrackRadius) });
                 p.Steps.Add(new Step { Duration = 0f, Start = rig.StopTracking });
             }
 
@@ -165,7 +165,7 @@ namespace ProjectS.Presentation.Battle
                                 // 최대 HP 의 10% 를 넘는 피해부터 세게 흔든다 [임시 연출값]
                                 rig?.Shake(amount * 10 >= view.Last.MaxHp ? 0.6f : 0.25f);
                             }
-                            fx.Float(view.WorldPosition, damage ? $"-{amount}" : $"+{amount}",
+                            fx.Float(view.Center, damage ? $"-{amount}" : $"+{amount}",
                                 damage ? new Color(1f, 0.35f, 0.3f) : new Color(0.4f, 1f, 0.5f));
                         },
                     });
@@ -190,7 +190,7 @@ namespace ProjectS.Presentation.Battle
                     p.Steps.Add(new Step
                     {
                         Duration = 0.12f,
-                        Start = () => fx.Float(view.WorldPosition, GameText.Status(status.StatusId, built.Passives), new Color(0.85f, 0.6f, 1f)),
+                        Start = () => fx.Float(view.Center, GameText.Status(status.StatusId, built.Passives), new Color(0.85f, 0.6f, 1f)),
                     });
                     break;
                 }

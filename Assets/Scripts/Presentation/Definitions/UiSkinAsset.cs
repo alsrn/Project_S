@@ -42,6 +42,13 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("출격 대기: 스테이지 목표 패널 (stage_target)")] public Sprite briefingTargetPanel;
         [Tooltip("출격 대기: 몹 정보 패널 (mob_info)")] public Sprite briefingMobPanel;
         [Tooltip("출격 대기: 맵 정보 패널 (map_info)")] public Sprite briefingMapPanel;
+        [Tooltip("스테이지 선택 배경 (비우면 어두운 색)")] public Sprite stageSelectBackground;
+        [Tooltip("스테이지 선택 왼쪽 안개 (white)")] public Sprite stageSelectFog;
+
+        [Header("캐릭터 편성·덱 변경 창")]
+        [Tooltip("창 배경 (CardPreset/background_sqare)")] public Sprite popupBackground;
+        [Tooltip("덱 슬롯 버튼 (CardPreset/batch)")] public Sprite deckSlot;
+        [Tooltip("덱 슬롯 버튼 — 고른 것 (CardPreset/batch_hover)")] public Sprite deckSlotSelected;
 
         [Header("결산")]
         [Tooltip("승리 제목 그림 (victory)")] public Sprite victoryTitle;

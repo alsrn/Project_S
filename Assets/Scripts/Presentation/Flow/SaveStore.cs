@@ -38,6 +38,12 @@ namespace ProjectS.Presentation.Flow
         }
 
         [Serializable]
+        private sealed class DeckSlot
+        {
+            public List<CommonCount> cards = new List<CommonCount>();
+        }
+
+        [Serializable]
         private sealed class Data
         {
             public int version = 1;
@@ -46,7 +52,12 @@ namespace ProjectS.Presentation.Flow
             public List<PassiveKey> passives = new List<PassiveKey>();
             public List<string> lastParty = new List<string>();
             public List<CommonCount> lastCommonDeck = new List<CommonCount>();
+            public List<DeckSlot> deckSlots = new List<DeckSlot>();
+            public int selectedDeck;
         }
+
+        /// <summary>덱 변경 창의 덱 슬롯 수 (시안 기준 5개) [임시 해석].</summary>
+        public const int DeckSlotCount = 5;
 
         private readonly string path;
         private Data data = new Data();
@@ -95,6 +106,21 @@ namespace ProjectS.Presentation.Flow
         {
             data.lastParty = party.ToList();
             data.lastCommonDeck = commonDeck.Select(p => new CommonCount { cardId = p.Key, count = p.Value }).ToList();
+            Save();
+        }
+
+        public int SelectedDeck => Mathf.Clamp(data.selectedDeck, 0, DeckSlotCount - 1);
+
+        /// <summary>덱 슬롯에 적힌 공용 카드 장 수. 저장한 적 없는 슬롯·카드는 null.</summary>
+        public int? DeckSlotCopies(int slot, string cardId) =>
+            slot >= 0 && slot < data.deckSlots.Count ? data.deckSlots[slot].cards.FirstOrDefault(c => c.cardId == cardId)?.count : null;
+
+        /// <summary>덱 슬롯 전부와 고른 슬롯을 저장한다. 고른 슬롯은 '마지막 공용 덱'으로도 적는다.</summary>
+        public void SaveDeckSlots(IReadOnlyList<IEnumerable<KeyValuePair<string, int>>> slots, int selected)
+        {
+            data.deckSlots = slots.Select(s => new DeckSlot { cards = s.Select(p => new CommonCount { cardId = p.Key, count = p.Value }).ToList() }).ToList();
+            data.selectedDeck = Mathf.Clamp(selected, 0, DeckSlotCount - 1);
+            if (data.selectedDeck < data.deckSlots.Count) data.lastCommonDeck = data.deckSlots[data.selectedDeck].cards.ToList();
             Save();
         }
 

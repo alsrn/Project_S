@@ -247,7 +247,7 @@ namespace ProjectS.Presentation.Battle
         {
             if (unit != selected) waypoints.Clear();
             selected = unit;
-            if (focus && unit.IsValid && board.Unit(unit) is { } view && view.Visible) rig.Frame(view.WorldPosition, SelectRadius);
+            if (focus && unit.IsValid && board.Unit(unit) is { } view && view.Visible) rig.Frame(view.Center, SelectRadius);
         }
 
         /// <summary>다음 경유지로 고를 수 있는 칸: 마지막 경유지(없으면 지금 칸)에서 남은 예산으로 닿아 멈출 수 있는 칸.</summary>
@@ -286,7 +286,7 @@ namespace ProjectS.Presentation.Battle
             var order = team == Team.Player ? built.Party : built.Enemies;
             var views = order.Select(board.Unit).Where(v => v != null && v.Visible).ToList();
             if (views.Count == 0) return;
-            var center = ClusterCenter(views.Select(v => v.WorldPosition).ToList(), 8f);
+            var center = ClusterCenter(views.Select(v => v.Center).ToList(), 8f);
             float height = views.Average(v => v.ArtHeight);
             rig.Frame(center, Mathf.Max(4f, height * 4.5f / 2f));
         }
@@ -522,7 +522,7 @@ namespace ProjectS.Presentation.Battle
             foreach (var view in board.Units)
             {
                 view.SetSelected(view.Id == selected);
-                hud.SetUnitLabel(view.Id, built.Label(view.Id), view.WorldPosition, view.gameObject.activeSelf,
+                hud.SetUnitLabel(view.Id, built.Label(view.Id), view.LabelAnchor, view.gameObject.activeSelf,
                     view.Team == Team.Player ? new Color(0.8f, 0.9f, 1f) : new Color(1f, 0.8f, 0.75f));
             }
 
@@ -557,10 +557,9 @@ namespace ProjectS.Presentation.Battle
                     ? session.Display.CardDamage(Team.Player, action, caster)
                     : 0;
 
-                var detail = new StringBuilder();
-                if (damage > 0) detail.Append($"피해 {damage}\n");
-                if (asset != null && !string.IsNullOrEmpty(asset.Description)) detail.Append(asset.Description);
-                cards.Add(new HandCard(id, action.Card.Name, cost, caster.IsValid ? built.Label(caster) : "공용", detail.ToString(),
+                string description = asset != null ? asset.Description : "";
+                int baseCost = asset != null ? asset.SpCost : cost;
+                cards.Add(new HandCard(id, action.Card.Name, cost, baseCost, damage, caster.IsValid ? built.Label(caster) : "공용", description,
                     asset != null ? asset.Art : null, playerTurn && ownerAlive && cost <= spAvailable, id == armed));
             }
 

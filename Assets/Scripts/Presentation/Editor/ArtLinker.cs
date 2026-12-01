@@ -20,6 +20,14 @@ namespace ProjectS.Presentation.Editor
         /// <summary>데이터 에셋 이름 → 아트 폴더 이름 (Characters/{이름}).</summary>
         private static readonly (string asset, string art)[] Characters = { ("Clare", "Clare"), ("Lian", "Lian"), ("Ader", "Ader") };
 
+        /// <summary>스탠딩 일러스트의 얼굴 자리 (가운데 x·y, 얼굴 높이 — 0~1, 왼쪽 아래 기준). 값이 기본값일 때만 채운다.</summary>
+        private static readonly Dictionary<string, (float x, float y, float size)> Faces = new Dictionary<string, (float, float, float)>
+        {
+            ["Clare"] = (0.57f, 0.74f, 0.09f),
+            ["Lian"] = (0.59f, 0.88f, 0.10f),
+            ["Ader"] = (0.60f, 0.81f, 0.12f),
+        };
+
         /// <summary>카드 에셋 파일 이름 → 카드 그림 (Assets/Art/UI/Cards 아래).</summary>
         private static readonly Dictionary<string, string> CardArt = new Dictionary<string, string>
         {
@@ -67,6 +75,10 @@ namespace ProjectS.Presentation.Editor
             ("briefingTargetPanel", "StageSelect/stage_target.png"),
             ("briefingMobPanel", "StageSelect/mob_info.png"),
             ("briefingMapPanel", "StageSelect/map_info.png"),
+            ("stageSelectFog", "StageSelect/white.png"),
+            ("popupBackground", "StageSelect/CardPreset/background_sqare.png"),
+            ("deckSlot", "StageSelect/CardPreset/batch.png"),
+            ("deckSlotSelected", "StageSelect/CardPreset/batch_hover.png"),
             ("victoryTitle", "Result/victory.png"),
             ("homeButton", "Result/go_home.png"),
             ("nextBattleButton", "Result/next_battle.png"),
@@ -101,6 +113,7 @@ namespace ProjectS.Presentation.Editor
                 changed += Set(unit, "boardSprite", $"{Art}/Characters/{art}/{art}_Board.png", overwrite);
                 changed += Set(unit, "portrait", $"{Art}/Characters/{art}/{art}_Portrait.png", overwrite);
                 changed += Animations(unit, $"{Art}/Characters/{art}/Anim", overwrite);
+                if (Faces.TryGetValue(asset, out var face)) changed += SetFace(unit, face, overwrite);
             }
 
             var raptor = Load<UnitDefinitionAsset>($"{Data}/Units/Raptor.asset");
@@ -149,6 +162,20 @@ namespace ProjectS.Presentation.Editor
         }
 
         private static T Load<T>(string path) where T : Object => AssetDatabase.LoadAssetAtPath<T>(path);
+
+        private static int SetFace(UnitDefinitionAsset unit, (float x, float y, float size) face, bool overwrite)
+        {
+            var so = new SerializedObject(unit);
+            var focus = so.FindProperty("portraitFace");
+            var size = so.FindProperty("portraitFaceSize");
+            if (!overwrite && (focus.vector2Value != UnitDefinitionAsset.DefaultPortraitFace ||
+                               !Mathf.Approximately(size.floatValue, UnitDefinitionAsset.DefaultPortraitFaceSize))) return 0;
+            focus.vector2Value = new Vector2(face.x, face.y);
+            size.floatValue = face.size;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(unit);
+            return 1;
+        }
 
         /// <summary>Anim/{동작}/ 폴더의 프레임을 이름 순서로 동작 칸에 넣는다 (빈 동작만, overwrite 면 모두).</summary>
         private static int Animations(UnitDefinitionAsset unit, string folder, bool overwrite)

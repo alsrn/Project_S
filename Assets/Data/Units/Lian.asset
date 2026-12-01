@@ -23,7 +23,10 @@ MonoBehaviour:
   - indomitable
   displayName: "\uB9AC\uC548"
   color: {r: 0.45, g: 0.6, b: 0.95, a: 1}
+  roleName: 
   portrait: {fileID: 21300000, guid: 61cd86a7925a69443a6f6c8de9699cfc, type: 3}
+  portraitFace: {x: 0.59, y: 0.88}
+  portraitFaceSize: 0.1
   boardSprite: {fileID: 21300000, guid: deb200fc460a6e649857c950843ddd38, type: 3}
   boardBack: {fileID: 0}
   boardLeft: {fileID: 0}

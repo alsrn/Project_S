@@ -3,6 +3,7 @@ using ProjectS.Core;
 using ProjectS.Core.Display;
 using ProjectS.Presentation.Definitions;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace ProjectS.Presentation.Battle
 {
@@ -12,6 +13,8 @@ namespace ProjectS.Presentation.Battle
     /// 예상 위치가 현재 위치와 다르면 그 칸에 반투명 그림자를 둔다 (예상 장부, 5장).
     /// 연출이 재생 중이면(Overridden) 위치·투명도는 연출이 정한다.
     /// 말 그림은 가져오기 설정의 PPU(64)대로 그린다 — 1타일 = 1유닛 (1.1). 그림이 없으면 색 원.
+    /// 말 그림의 피벗은 두 발목 사이다(DotPivots) — 말의 위치 = 칸 가운데 = 발. 그림은 위 칸으로 솟는다.
+    /// 아래 줄에 선 말이 앞에 보이도록 말마다 SortingGroup 순서를 y 로 정한다.
     /// 도트 애니메이션(평타·피격·이동)은 정의 에셋의 프레임 묶음을 넘겨 그린다. 끝나면 말 그림(바라보는 방향)으로 돌아간다.
     /// </summary>
     public sealed class UnitView : MonoBehaviour
@@ -25,6 +28,7 @@ namespace ProjectS.Presentation.Battle
         private SpriteRenderer barBack;
         private SpriteRenderer barProjected;
         private SpriteRenderer barCurrent;
+        private SortingGroup sorting;
         private Color baseColor;
         private Color flashColor;
         private float flash;
@@ -49,6 +53,8 @@ namespace ProjectS.Presentation.Battle
             var view = go.AddComponent<UnitView>();
             view.Id = id;
             view.Team = team;
+            view.sorting = go.AddComponent<SortingGroup>();
+            view.sorting.sortingOrder = SortingBase;
 
             bool hasArt = asset != null && asset.BoardSprite != null;
             view.asset = asset;
@@ -59,7 +65,7 @@ namespace ProjectS.Presentation.Battle
 
             // 그림이 있으면 고리는 발밑의 진영 표시(납작한 타원), 없으면 말 테두리
             view.ring = hasArt
-                ? RuntimeSprites.Renderer("Ring", go.transform, RuntimeSprites.Circle, teamColor, 10, new Vector3(0, -0.28f, 0))
+                ? RuntimeSprites.Renderer("Ring", go.transform, RuntimeSprites.Circle, teamColor, 10, Vector3.zero)
                 : RuntimeSprites.Renderer("Ring", go.transform, RuntimeSprites.Circle, teamColor, 10, Vector3.zero, 0.95f);
             if (hasArt) view.ring.transform.localScale = new Vector3(0.8f, 0.3f, 1f);
             view.body = RuntimeSprites.Renderer("Body", go.transform, hasArt ? asset.BoardSprite : RuntimeSprites.Circle,
@@ -80,6 +86,12 @@ namespace ProjectS.Presentation.Battle
         }
 
         public Vector3 WorldPosition => transform.position;
+
+        /// <summary>그림의 가운데 (카메라가 말을 비출 때, 떠오르는 숫자 자리). 그림이 없으면 위치 그대로.</summary>
+        public Vector3 Center => transform.position + (hasArt && idle != null ? new Vector3(0, idle.bounds.center.y, 0) : Vector3.zero);
+
+        /// <summary>이름표 자리: 머리 위.</summary>
+        public Vector3 LabelAnchor => transform.position + new Vector3(0, hasArt && idle != null ? idle.bounds.max.y + 0.12f : 0.62f, 0);
 
         /// <summary>말 그림의 높이 (월드 유닛). 카메라가 '캐릭터가 화면의 몇 분의 1' 을 잴 때 쓴다.</summary>
         public float ArtHeight => hasArt && idle != null ? idle.bounds.size.y : 1f;
@@ -132,6 +144,11 @@ namespace ProjectS.Presentation.Battle
         public void EndOverride() => Overridden = false;
 
         public void MoveTo(Vector3 world) => transform.position = world;
+
+        private const int SortingBase = 20;
+
+        /// <summary>아래(화면 앞) 줄의 말이 위에 그려지게. 타일·표시(0~9)보다는 항상 위.</summary>
+        private void LateUpdate() => sorting.sortingOrder = SortingBase + 1000 - Mathf.RoundToInt(transform.position.y * 10f);
 
         public void Flash() => flash = 1f;
 

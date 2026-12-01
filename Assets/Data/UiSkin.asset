@@ -38,6 +38,11 @@ MonoBehaviour:
   briefingTargetPanel: {fileID: 21300000, guid: 58088f1f551d2c54fbf1ab3a9d53749f, type: 3}
   briefingMobPanel: {fileID: 21300000, guid: fa402f26201e40148ab03ef49da95499, type: 3}
   briefingMapPanel: {fileID: 21300000, guid: d60c57bb83179094cafce52499b88799, type: 3}
+  stageSelectBackground: {fileID: 0}
+  stageSelectFog: {fileID: 21300000, guid: 8085e47a1d0c00d4da73ba25318ba4a2, type: 3}
+  popupBackground: {fileID: 21300000, guid: 726cc6ced393bf146a8e069832954665, type: 3}
+  deckSlot: {fileID: 21300000, guid: 80e2af8f69fd58c43bed1543f0d0fee2, type: 3}
+  deckSlotSelected: {fileID: 21300000, guid: 727909e51e1728f4d9306652380da009, type: 3}
   victoryTitle: {fileID: 21300000, guid: 4a6b481748140cb42939178455a09443, type: 3}
   homeButton: {fileID: 21300000, guid: d4e026ec864f13c4b9b2b7cde0acd5f6, type: 3}
   nextBattleButton: {fileID: 21300000, guid: f3bfd1eacffecb0488759682b8c77ee7, type: 3}

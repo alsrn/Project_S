@@ -23,7 +23,10 @@ MonoBehaviour:
   - frenzy
   displayName: "\uD074\uB808\uC5B4"
   color: {r: 0.95, g: 0.45, b: 0.4, a: 1}
+  roleName: 
   portrait: {fileID: 21300000, guid: faff7f2243cbab94f8cec9da6f052685, type: 3}
+  portraitFace: {x: 0.57, y: 0.74}
+  portraitFaceSize: 0.09
   boardSprite: {fileID: 21300000, guid: 539265c486f364342b2bf5a424b1382f, type: 3}
   boardBack: {fileID: 0}
   boardLeft: {fileID: 0}

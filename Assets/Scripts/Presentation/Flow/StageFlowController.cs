@@ -11,7 +11,6 @@ namespace ProjectS.Presentation.Flow
     {
         Title,
         StageSelect,
-        Briefing,
         Party,
         Deck,
         Placement,
@@ -21,8 +20,8 @@ namespace ProjectS.Presentation.Flow
 
     /// <summary>
     /// 현재 진행 단계의 소유자 (설계서 1.2 StageFlowController):
-    /// 타이틀 → 스테이지 선택 → 출격 대기(⇄ 캐릭터 변경, 덱 변경) → 배치 → 전투 → 결산.
-    /// 화면은 한 번에 하나만 둔다. 승패 판정은 하지 않는다 — 전투의 StageRuleEvaluator 결과를 받아 단계만 바꾼다.
+    /// 타이틀 → 스테이지 선택(= 출격 대기, 위에 캐릭터 편성 ⇄ 덱 변경 창) → 배치 → 전투 → 결산.
+    /// 화면은 한 번에 하나만 두고, 창(캐릭터 편성·덱 변경)은 스테이지 선택 위에 하나만 띄운다. 승패 판정은 하지 않는다 — 전투의 StageRuleEvaluator 결과를 받아 단계만 바꾼다.
     /// 발견 기록과 깬 스테이지는 결산으로 넘어갈 때 저장한다 (6.2, 6.3).
     /// </summary>
     public sealed class StageFlowController
@@ -38,6 +37,7 @@ namespace ProjectS.Presentation.Flow
         private List<GridCoord> placements = new List<GridCoord>();
         private ulong seed;
         private GameObject current;
+        private GameObject popup;
 
         public FlowPhase Phase { get; private set; }
 
@@ -61,79 +61,116 @@ namespace ProjectS.Presentation.Flow
             Switch(FlowPhase.Title, screen.gameObject);
         }
 
+        /// <summary>스테이지 선택 (= 출격 대기). 스테이지를 고르면 이 화면을 다시 그린다. 캐릭터 편성·덱 변경은 이 화면 위의 창이다.</summary>
         public void ShowStageSelect()
         {
-            var screen = StageSelectScreen.Create(catalog, save);
-            screen.StageChosen += index =>
+            EnsureSelection();
+            var screen = StageSelectScreen.Create(catalog, save, stageIndex);
+            screen.StageSelected += index =>
             {
                 if (index != stageIndex) placements.Clear();
                 stageIndex = index;
-                if (party.Count == 0) party = DefaultParty().ToList();
-                if (commonDeck.Count == 0) commonDeck = DefaultCommonDeck();
-                ShowBriefing();
+                ShowStageSelect();
             };
+            screen.CharacterSetup += ShowParty;
+            screen.StartBattle += ShowPlacement;
             screen.ToTitle += ShowTitle;
             screen.ResetRequested += () =>
             {
                 save.Reset();
+                party.Clear();
+                commonDeck.Clear();
                 ShowStageSelect();
             };
             Switch(FlowPhase.StageSelect, screen.gameObject);
         }
 
-        /// <summary>출격 대기: 지금 편성을 보여 주고 캐릭터 변경·덱 변경 화면을 다녀온다.</summary>
-        private void ShowBriefing()
+        /// <summary>편성이 비었거나 이 스테이지에서 못 쓰는 캐릭터가 있으면 기본 편성으로.</summary>
+        private void EnsureSelection()
         {
-            int deckSize = party.Sum(u => u.Cards.Where(c => c != null).Sum(c => c.CopiesInDeck)) + commonDeck.Values.Sum();
-            var screen = BriefingScreen.Create(Stage, party, deckSize, catalog.UiSkin);
-            screen.Back += ShowStageSelect;
-            screen.ChangeCharacters += ShowParty;
-            screen.ChangeDeck += ShowDeck;
-            screen.StartBattle += ShowPlacement;
-            Switch(FlowPhase.Briefing, screen.gameObject);
+            var unlocked = Enumerable.Range(0, catalog.Characters.Count)
+                .Where(i => catalog.Characters[i] != null && catalog.IsUnlocked(i, stageIndex)).Select(i => catalog.Characters[i]).ToList();
+            if (party.Count == 0 || party.Any(u => !unlocked.Contains(u)) || party.Count > Stage.PartySize) party = DefaultParty().ToList();
+            if (commonDeck.Count == 0) commonDeck = DefaultCommonDeck();
         }
 
         private void ShowParty()
         {
             var screen = PartyScreen.Create(catalog, stageIndex, party);
-            screen.Back += ShowBriefing;
+            screen.Back += ClosePopup;
             screen.Confirmed += picked =>
             {
-                if (!picked.SequenceEqual(party)) placements.Clear();
-                party = picked;
-                Remember();
-                ShowBriefing();
+                SetParty(picked);
+                ClosePopup();
             };
-            Switch(FlowPhase.Party, screen.gameObject);
+            screen.DeckRequested += picked =>
+            {
+                if (picked.Count > 0) SetParty(picked);
+                ShowDeck();
+            };
+            OpenPopup(FlowPhase.Party, screen.gameObject);
+        }
+
+        private void SetParty(List<UnitDefinitionAsset> picked)
+        {
+            if (!picked.SequenceEqual(party)) placements.Clear();
+            party = picked;
+            Remember();
         }
 
         private void ShowDeck()
         {
-            var screen = DeckScreen.Create(catalog, party, card => commonDeck.TryGetValue(card, out int n) ? n : 0);
-            screen.Back += ShowBriefing;
-            screen.Confirmed += counts =>
+            var screen = DeckScreen.Create(catalog, party, SlotCopies, save.SelectedDeck);
+            screen.Back += ShowParty;
+            screen.Confirmed += (selected, slots) =>
             {
-                commonDeck = counts;
+                commonDeck = slots[selected];
+                save.SaveDeckSlots(slots.Select(d => d.Select(p => new KeyValuePair<string, int>(p.Key.DefinitionId, p.Value))).ToList(), selected);
                 Remember();
-                ShowBriefing();
+                ClosePopup();
             };
-            Switch(FlowPhase.Deck, screen.gameObject);
+            OpenPopup(FlowPhase.Deck, screen.gameObject);
+        }
+
+        /// <summary>덱 슬롯의 장 수: 저장한 값, 없으면 (고른 슬롯이면 지금 덱) 카드 정의의 장 수.</summary>
+        private int SlotCopies(int slot, CardDefinitionAsset card)
+        {
+            int? saved = save.DeckSlotCopies(slot, card.DefinitionId);
+            if (saved.HasValue) return saved.Value;
+            if (slot == save.SelectedDeck && commonDeck.TryGetValue(card, out int now)) return now;
+            return card.CopiesInDeck;
+        }
+
+        private void OpenPopup(FlowPhase phase, GameObject next)
+        {
+            if (popup != null) Object.Destroy(popup);
+            popup = next;
+            Phase = phase;
+        }
+
+        private void ClosePopup()
+        {
+            if (popup != null) Object.Destroy(popup);
+            popup = null;
+            Phase = FlowPhase.StageSelect;
         }
 
         private void Remember() =>
             save.RememberSelection(party.Select(p => p.DefinitionId),
                 commonDeck.Select(p => new KeyValuePair<string, int>(p.Key.DefinitionId, p.Value)));
 
-        /// <summary>공용 덱 기본값: 마지막 편성(저장), 없으면 카드 정의의 장 수.</summary>
+        /// <summary>공용 덱 기본값: 고른 덱 슬롯, 없으면 마지막 편성(저장), 없으면 카드 정의의 장 수.</summary>
         private Dictionary<CardDefinitionAsset, int> DefaultCommonDeck() =>
             catalog.CommonCards.Where(c => c != null).Distinct()
-                .ToDictionary(c => c, c => Mathf.Clamp(save.LastCommonCount(c.DefinitionId) ?? c.CopiesInDeck, 0, DeckScreen.MaxCopies));
+                .ToDictionary(c => c, c => Mathf.Clamp(
+                    save.DeckSlotCopies(save.SelectedDeck, c.DefinitionId) ?? save.LastCommonCount(c.DefinitionId) ?? c.CopiesInDeck,
+                    0, DeckScreen.MaxCopies));
 
         private void ShowPlacement()
         {
             if (placements.Count != party.Count) placements = AutoPlacements(Stage, party.Count).ToList();
             var screen = PlacementScreen.Create(Stage, party, placements, rig, catalog.UiSkin);
-            screen.Back += ShowBriefing;
+            screen.Back += ShowStageSelect;
             screen.Confirmed += chosen =>
             {
                 placements = chosen;
@@ -174,8 +211,7 @@ namespace ProjectS.Presentation.Flow
 
                 stageIndex++;
                 placements.Clear();
-                party = DefaultParty().ToList();
-                ShowBriefing();
+                ShowStageSelect();
             };
             screen.ToStageSelect += ShowStageSelect;
             Switch(FlowPhase.Settlement, screen.gameObject);
@@ -193,6 +229,8 @@ namespace ProjectS.Presentation.Flow
 
         private void Switch(FlowPhase phase, GameObject next)
         {
+            if (popup != null) Object.Destroy(popup);
+            popup = null;
             if (current != null) Object.Destroy(current);
             current = next;
             Phase = phase;

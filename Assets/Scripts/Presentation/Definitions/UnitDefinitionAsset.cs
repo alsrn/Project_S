@@ -39,8 +39,17 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("아트가 없을 때 말 색")]
         [SerializeField] private Color color = Color.white;
 
+        [Tooltip("직업 이름 (편성 화면에 이름 아래 작게). 비우면 표시 안 함")]
+        [SerializeField] private string roleName = "";
+
         [Tooltip("스탠딩 일러스트 (편성 화면·정보 창). 없어도 된다")]
         [SerializeField] private Sprite portrait;
+
+        [Tooltip("스탠딩 일러스트에서 얼굴 가운데 (0~1, 왼쪽 아래 기준). 편성 화면의 얼굴·상반신 자르기에 쓴다")]
+        [SerializeField] private Vector2 portraitFace = DefaultPortraitFace;
+
+        [Tooltip("얼굴 높이 / 그림 높이 (0~1). 자르기 배율을 정한다")]
+        [SerializeField, Range(0.02f, 0.5f)] private float portraitFaceSize = DefaultPortraitFaceSize;
 
         [Tooltip("전장 말 그림 (앞모습). 없으면 색 원으로 그린다. 칸 크기에 맞춰 줄여 그린다")]
         [SerializeField] private Sprite boardSprite;
@@ -58,12 +67,17 @@ namespace ProjectS.Presentation.Definitions
         [SerializeField] private List<CardDefinitionAsset> cards = new List<CardDefinitionAsset>();
 
         public const int DefaultMoveTiles = 4;
+        public static readonly Vector2 DefaultPortraitFace = new Vector2(0.5f, 0.85f);
+        public const float DefaultPortraitFaceSize = 0.1f;
         public const int DefaultAttackAreaSize = 3;
 
         public string DefinitionId => string.IsNullOrEmpty(definitionId) ? name : definitionId;
         public string DisplayName => string.IsNullOrEmpty(displayName) ? DefinitionId : displayName;
         public Color Color => color;
         public Sprite Portrait => portrait;
+        public string RoleName => roleName;
+        public Vector2 PortraitFace => portraitFace;
+        public float PortraitFaceSize => portraitFaceSize;
         public Sprite BoardSprite => boardSprite;
         public UnitAnimations Animations => animations;
 

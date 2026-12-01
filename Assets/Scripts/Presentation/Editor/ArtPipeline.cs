@@ -119,6 +119,7 @@ namespace ProjectS.Presentation.Editor
         {
             Import();
             ArtImportRules.Normalize(true);
+            DotPivots.Apply(false);
             ArtLinker.Link(false);
         }
 
@@ -137,6 +138,7 @@ namespace ProjectS.Presentation.Editor
             {
                 string rel = file.Substring(root.Length + 1).Replace('\\', '/').Normalize(NormalizationForm.FormC);
                 if (Skipped.Any(s => rel.StartsWith(s))) continue;
+                if (Regex.IsMatch(Path.GetFileName(rel), "Ex?a?mple", RegexOptions.IgnoreCase)) continue; // 화면 시안(…Example.png)은 참고용
                 if (rel.StartsWith("ani/sp/")) continue; // 프레임 묶음은 아래에서 폴더 단위로
                 string dest = Destination(rel, out bool sorted);
                 if (dest == null) continue;

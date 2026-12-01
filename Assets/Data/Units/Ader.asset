@@ -23,7 +23,10 @@ MonoBehaviour:
   - acute-poison
   displayName: "\uC5D0\uB354"
   color: {r: 0.65, g: 0.4, b: 0.85, a: 1}
+  roleName: 
   portrait: {fileID: 21300000, guid: e9ad923f85187514898227eba32b013f, type: 3}
+  portraitFace: {x: 0.6, y: 0.81}
+  portraitFaceSize: 0.12
   boardSprite: {fileID: 21300000, guid: 8109a4d2551411143b4cb2c6b6d7896c, type: 3}
   boardBack: {fileID: 0}
   boardLeft: {fileID: 0}

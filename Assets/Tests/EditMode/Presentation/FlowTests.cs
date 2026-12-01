@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -39,6 +40,49 @@ namespace ProjectS.Presentation.Tests
             {
                 if (File.Exists(path)) File.Delete(path);
             }
+        }
+
+        [Test]
+        public void SaveStore_DeckSlots_RoundTrip_SelectedSlotBecomesLastDeck()
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"projects-save-{System.Guid.NewGuid():N}.json");
+            try
+            {
+                var save = new SaveStore(path);
+                Assert.AreEqual(0, save.SelectedDeck);
+                Assert.IsNull(save.DeckSlotCopies(0, "common-barrage"));
+
+                var slots = Enumerable.Range(0, SaveStore.DeckSlotCount)
+                    .Select(i => (IEnumerable<KeyValuePair<string, int>>)new[] { new KeyValuePair<string, int>("common-barrage", i % 4) })
+                    .ToList();
+                save.SaveDeckSlots(slots, 2);
+
+                var loaded = new SaveStore(path);
+                Assert.AreEqual(2, loaded.SelectedDeck);
+                Assert.AreEqual(3, loaded.DeckSlotCopies(3, "common-barrage"));
+                Assert.AreEqual(2, loaded.LastCommonCount("common-barrage"), "고른 슬롯 = 마지막 공용 덱");
+                Assert.IsNull(loaded.DeckSlotCopies(1, "nothing"));
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        /// <summary>도트 말 그림은 발목 사이가 피벗이다 (말 위치 = 칸 가운데 = 발). Project S > 아트 > 도트 피벗 메뉴가 맞춘다.</summary>
+        [TestCase("Assets/Art/Characters/Lian/Lian_Board.png")]
+        [TestCase("Assets/Art/Characters/Clare/Clare_Board.png")]
+        [TestCase("Assets/Art/Characters/Ader/Ader_Board.png")]
+        [TestCase("Assets/Art/Characters/Lian/Anim/Attack/00.png")]
+        [TestCase("Assets/Art/Enemies/Mob1/Mob1_Front.png")]
+        public void DotSprites_PivotNearFeet(string path)
+        {
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            Assert.IsNotNull(sprite, path);
+            var pivot = new Vector2(sprite.pivot.x / sprite.rect.width, sprite.pivot.y / sprite.rect.height);
+            Assert.Less(pivot.y, 0.3f, "피벗이 그림 아래쪽(발목)에 있어야 한다");
+            Assert.Greater(pivot.y, 0f);
+            Assert.That(pivot.x, Is.InRange(0.2f, 0.8f));
         }
 
         [Test]

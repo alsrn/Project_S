@@ -29,6 +29,9 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("임무 설명 (스테이지 선택·전투 화면에 띄운다)")]
         [SerializeField, TextArea(1, 3)] private string mission = "";
 
+        [Tooltip("스테이지 선택 화면 오른쪽의 이야기 글. 비우면 임무 설명을 쓴다")]
+        [SerializeField, TextArea(2, 6)] private string story = "";
+
         [Header("맵")]
         [SerializeField, Min(1)] private int width = 20;
         [SerializeField, Min(1)] private int height = 20;
@@ -67,6 +70,7 @@ namespace ProjectS.Presentation.Definitions
         public string StageId => string.IsNullOrEmpty(stageId) ? name : stageId;
         public string DisplayName => displayName;
         public string Mission => mission;
+        public string Story => string.IsNullOrEmpty(story) ? mission : story;
         public int Width => width;
         public int Height => height;
         public Sprite GroundTile => groundTile;
