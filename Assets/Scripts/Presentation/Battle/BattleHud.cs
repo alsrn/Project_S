@@ -279,9 +279,12 @@ namespace ProjectS.Presentation.Battle
         private const float HandSink = 100f;
 
         /// <summary>SP: 최대치만큼 칸을 아래부터 쌓고 쓸 수 있는 만큼 채운다 (그림이 없으면 색 칸). 옆에 남은 SP 숫자.</summary>
-        public void SetSp(int available, int max)
+        /// <param name="pending">고른 카드가 쓸 SP — 그만큼의 칸이 깜빡이고, 숫자는 쓴 뒤의 값(노랑)으로 보인다.</param>
+        public void SetSp(int available, int max, int pending = 0)
         {
-            spText.text = available.ToString();
+            pending = Mathf.Clamp(pending, 0, Mathf.Max(0, available));
+            spText.text = pending > 0 ? $"<color=#f3c04d>{available - pending}</color>" : available.ToString();
+            float blink = 0.3f + 0.7f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5f));
             while (spSlots.Count < max)
             {
                 var slot = UiKit.Picture(spIcons, null, Color.white);
@@ -300,6 +303,7 @@ namespace ProjectS.Presentation.Battle
                 var sprite = full ? skin.spFull : skin.spEmpty;
                 slot.sprite = sprite;
                 slot.color = sprite != null ? Color.white : full ? new Color(0.3f, 0.75f, 0.95f) : new Color(0.15f, 0.16f, 0.18f);
+                if (full && i >= available - pending) slot.color = new Color(1f, 0.85f, 0.35f, blink);
                 var rt = slot.rectTransform;
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0f);
                 rt.sizeDelta = new Vector2(42, Mathf.Min(12f, step - 3f));

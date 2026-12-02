@@ -103,6 +103,9 @@ namespace ProjectS.Core.Passives
         public virtual void AfterAction(RuleContext ctx, UnitId owner, ActionEvent action) { }
         public virtual void AfterDamageDealt(RuleContext ctx, UnitId owner, DamageEvent damage) { }
         public virtual void AfterDamageTaken(RuleContext ctx, UnitId owner, DamageEvent damage) { }
+
+        /// <summary>'피격 후': 공격자가 있는 공격에 맞고 살아남았다 (피해 0·보호막 흡수 포함). damage.Amount 는 보호막 전 피해량.</summary>
+        public virtual void AfterHit(RuleContext ctx, UnitId owner, DamageEvent hit) { }
         public virtual void OnTileEntered(RuleContext ctx, UnitId owner, UnitId mover, GridCoord coord) { }
         public virtual void OnDefeated(RuleContext ctx, UnitId owner, UnitId defeated, UnitId cause) { }
 

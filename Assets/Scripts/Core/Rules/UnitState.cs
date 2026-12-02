@@ -37,12 +37,22 @@ namespace ProjectS.Core.Rules
         /// 보호막이 있으면 보호막이 먼저 받고(AbsorbWithShields), 남은 피해만 HP 에 들어간다.
         /// HP 보다 큰 피해는 남은 HP 만큼만 적는다. 실제로 HP 에 적용된 피해량을 돌려준다.
         /// 보호막이 전부 막아 HP 피해가 0 이면 피해 반응 지점(피해를 준 후·받은 후)은 발동하지 않는다 [임시].
+        /// '피격' 과 '피해'는 다르다 (2026-12-03): 공격자가 있는 공격에 맞으면, 피해가 0 이거나 보호막이 전부 막았어도
+        /// 살아남은 대상의 '피격 후' 반응(반격 등)이 피해 반응들 다음에 발동한다. 공격자 없는 피해(지속 피해)는 피격이 아니다.
         /// </summary>
         public static Fixed ApplyDamage(RuleContext ctx, UnitId target, Fixed amount, DamageInfo info)
         {
-            if (amount <= Fixed.Zero) return Fixed.Zero;
             if (!ctx.State.Units.TryGet(target, out var unit) || unit.IsDefeated) return Fixed.Zero;
+            var incoming = Fixed.Max(Fixed.Zero, amount);
+            var applied = ApplyHpDamage(ctx, unit, incoming, info);
+            if (info.Attacker.IsValid && !unit.IsDefeated) PassiveRunner.AfterHit(ctx, new DamageEvent(info.Attacker, target, incoming));
+            return applied;
+        }
 
+        private static Fixed ApplyHpDamage(RuleContext ctx, UnitRecord unit, Fixed amount, DamageInfo info)
+        {
+            var target = unit.Id;
+            if (amount <= Fixed.Zero) return Fixed.Zero;
             amount = AbsorbWithShields(ctx, unit, amount);
             if (amount <= Fixed.Zero) return Fixed.Zero;
 

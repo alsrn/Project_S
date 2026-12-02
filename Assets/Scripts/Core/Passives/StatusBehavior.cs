@@ -20,9 +20,12 @@ namespace ProjectS.Core.Passives
         public virtual bool BlocksActions => false;
 
         /// <summary>
-        /// '피해를 받은 후' 반응 지점 (12.3). 가진 유닛이 피해를 받고 살아남았을 때, 그 유닛의 패시브 다음에 호출된다 (반격).
+        /// '피해를 받은 후' 반응 지점 (12.3). 가진 유닛이 HP 피해를 받고 살아남았을 때, 그 유닛의 패시브 다음에 호출된다.
         /// </summary>
         public virtual void AfterDamageTaken(RuleContext ctx, UnitId holder, StatusRecord status, DamageEvent damage) { }
+
+        /// <summary>'피격 후' (PassiveRunner.AfterHit): 공격에 맞고 살아남았을 때. 피해가 0 이거나 보호막이 다 막아도 발동한다 (반격).</summary>
+        public virtual void AfterHit(RuleContext ctx, UnitId holder, StatusRecord status, DamageEvent hit) { }
 
         /// <summary>스택형이면 최대 스택 (화면의 스택 막대가 칸 수로 쓴다). 0 = 스택형 아님. 표시용이다.</summary>
         public virtual int MaxStacks => 0;

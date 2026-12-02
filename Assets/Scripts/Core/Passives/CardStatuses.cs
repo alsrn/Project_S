@@ -38,8 +38,8 @@ namespace ProjectS.Core.Passives
     }
 
     /// <summary>
-    /// 반격 [임시 규칙]: 가진 유닛이 적에게 피해를 받고 살아남으면, 공격한 적에게 (그 적의 최종 공격력 − 최종 방어력, 최소 0) 고정 피해를 돌려준다.
-    /// 피해를 받을 때마다 발동한다(다단 히트면 여러 번). 보호막이 전부 막았거나 그 피해로 쓰러지면 발동하지 않는다 ('피해를 받은 후' 반응).
+    /// 반격 [임시 규칙]: 가진 유닛이 적의 공격에 맞고(피격) 살아남으면, 공격한 적에게 (그 적의 최종 공격력 − 최종 방어력, 최소 0) 고정 피해를 돌려준다.
+    /// 맞을 때마다 발동한다(다단 히트면 여러 번). 피해가 0 이거나 보호막이 전부 막아도 발동하고, 그 공격으로 쓰러지면 발동하지 않는다 ('피격 후' 반응).
     /// 돌려주는 피해의 공격자는 가진 유닛이다. 지속 턴은 건 쪽 턴 시작 기준.
     /// </summary>
     public sealed class CounterStatus : StatusBehavior
@@ -51,9 +51,9 @@ namespace ProjectS.Core.Passives
             Id = id;
         }
 
-        public override void AfterDamageTaken(RuleContext ctx, UnitId holder, StatusRecord status, DamageEvent damage)
+        public override void AfterHit(RuleContext ctx, UnitId holder, StatusRecord status, DamageEvent hit)
         {
-            var attacker = damage.Attacker;
+            var attacker = hit.Attacker;
             if (!attacker.IsValid || !ctx.State.Units.TryGet(attacker, out var enemy) || enemy.IsDefeated) return;
             if (!ctx.State.Units.TryGet(holder, out var self) || enemy.Team == self.Team) return;
 

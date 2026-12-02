@@ -30,18 +30,30 @@ namespace ProjectS.Core.Passives
             StatusDamageTaken(ctx, damage);
         }
 
-        private static void StatusDamageTaken(RuleContext ctx, DamageEvent damage)
+        /// <summary>
+        /// '피격 후': 공격자가 있는 공격에 맞고 살아남았다 — 피해량(0, 보호막이 다 막음 포함)과 상관없다.
+        /// 맞은 유닛의 패시브, 그다음 상태이상(반격 등). Amount 는 보호막 전의 들어온 피해량.
+        /// </summary>
+        public static void AfterHit(RuleContext ctx, DamageEvent hit)
         {
-            if (ctx.Passives.IsEmpty || !ctx.State.Units.TryGet(damage.Target, out var unit) || unit.IsDefeated) return;
-            if (!ctx.TryEnterReaction("피해를 받은 후 (상태이상)")) return;
+            Invoke(ctx, "피격 후", new[] { hit.Target }, false, (p, owner) => p.AfterHit(ctx, owner, hit));
+            StatusReaction(ctx, "피격 후 (상태이상)", hit, (b, s) => b.AfterHit(ctx, hit.Target, s, hit));
+        }
+
+        private static void StatusDamageTaken(RuleContext ctx, DamageEvent damage) =>
+            StatusReaction(ctx, "피해를 받은 후 (상태이상)", damage, (b, s) => b.AfterDamageTaken(ctx, damage.Target, s, damage));
+
+        private static void StatusReaction(RuleContext ctx, string reactionPoint, DamageEvent e, Action<StatusBehavior, StatusRecord> call)
+        {
+            if (ctx.Passives.IsEmpty || !ctx.State.Units.TryGet(e.Target, out var unit) || unit.IsDefeated) return;
+            if (!ctx.TryEnterReaction(reactionPoint)) return;
 
             try
             {
                 foreach (var status in unit.Statuses.ToList())
                 {
                     if (unit.IsDefeated) break;
-                    if (ctx.Passives.TryGetStatus(status.StatusId, out var behavior))
-                        behavior.AfterDamageTaken(ctx, unit.Id, status, damage);
+                    if (ctx.Passives.TryGetStatus(status.StatusId, out var behavior)) call(behavior, status);
                 }
             }
             finally

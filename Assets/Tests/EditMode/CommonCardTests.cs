@@ -137,6 +137,25 @@ namespace ProjectS.Core.Tests
             Assert.AreEqual(Fixed.FromInt(1000 - 10), arena.Unit(arena.E).Hp, "반격이 없는 아군을 치면 돌려받지 않는다");
         }
 
+        /// <summary>'피격'과 '피해'는 다르다 (2026-12-03): 보호막이 피해를 전부 막아도 반격은 발동한다.</summary>
+        [Test]
+        public void Counter_TriggersOnHit_EvenWhenShieldAbsorbsAll()
+        {
+            var guard = Card("guard", new SkillDefinition(new[] { AnyAlly }, new SkillEffect[]
+            {
+                new GrantShieldEffect(0, new ShieldStatus("guard#0"), Fixed.FromInt(500), 2),
+                new ApplyStatusEffect(0, new CounterStatus("guard#1"), 1),
+            }));
+            var strike = new SkillDefinition(new[] { AnyEnemy }, new SkillEffect[] { new CoefficientDamageEffect(0, Fixed.FromPercent(200)) });
+            var arena = Create(new[] { guard }, enemySkills: new[] { strike });
+
+            Play(arena, "guard", TargetRef.ForUnit(arena.B));
+            PassTo(arena, Team.Enemy);
+            Assert.IsTrue(UseSkill(arena, strike, arena.E, Team.Enemy, TargetRef.ForUnit(arena.B)).Accepted);
+            Assert.AreEqual(Fixed.FromInt(1000), arena.Unit(arena.B).Hp, "보호막이 다 막았다");
+            Assert.AreEqual(Fixed.FromInt(1000 - 10), arena.Unit(arena.E).Hp, "그래도 피격이라 반격한다");
+        }
+
         [Test]
         public void Strafe_RowOrColumn_HitsEnemiesAndWalls_NotAllies()
         {

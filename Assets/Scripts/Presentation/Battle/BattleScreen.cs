@@ -11,6 +11,7 @@ using ProjectS.Core.State;
 using ProjectS.Core.Visibility;
 using ProjectS.Presentation.Definitions;
 using ProjectS.Presentation.Playback;
+using ProjectS.Presentation.Ui;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -42,8 +43,11 @@ namespace ProjectS.Presentation.Battle
     /// 조작:
     /// - 아군 말 클릭 = 선택. 파란 칸 = 갈 수 있는 칸 (예상 장부 기준, 8.1).
     ///   칸을 클릭할 때마다 경유지가 늘고(구간마다 최단 경로), 마지막 칸을 다시 클릭하거나 Enter 로 이동 요청. 오른쪽 클릭 = 마지막 경유지 취소.
-    /// - 카드 클릭 = 카드 고르기. 주황 칸 = 거리 조건, 빨간 칸 = 고를 수 있는 대상. 대상을 다 고르면 바로 요청한다 (4.6).
+    /// - 카드 클릭 = 카드 고르기 (카드 강조, 쓸 SP 깜빡임, 주인에게 카메라). 주황 칸 = 거리 조건, 빨간 칸 = 고를 수 있는 대상.
+    ///   거리 제한이 없는 단계는 유닛이 있는 칸만 칠한다. 대상을 다 고르면 바로 요청한다 (4.6).
+    ///   대상을 고르지 않는 카드(대상 없음·자기 자신)는 같은 카드를 한 번 더 누르거나 Enter 로 사용 확정 (2026-12-03).
     ///   '자기 자신' 단계는 자동으로 고른다. 경로 단계는 목적지를 클릭한다.
+    /// - Esc = 진행 중인 것(경유지·카드·재배치) 취소, 없으면 메뉴 열기 / 메뉴가 열려 있으면 닫기.
     /// - 패의 카드를 고르는 카드(복제·큰 거 한 방)는 고른 뒤 패의 카드를 클릭(또는 숫자 키)해 대상으로 고른다.
     /// - 긴급 탈출 장치로 회수한 아군은 다음 턴부터 턴 종료 위의 '재배치' 버튼 → 배치 칸 클릭으로 다시 놓는다.
     /// - 오른쪽 클릭·Esc = 카드 취소 / 선택 해제. Tab = 다음 아군. 적 말 클릭 = 정보 보기.
@@ -206,15 +210,20 @@ namespace ProjectS.Presentation.Battle
             var keyboard = Keyboard.current;
             if (keyboard != null)
             {
-                if (keyboard.escapeKey.wasPressedThisFrame)
+                // 확인 창은 자기 Esc 를 따로 처리한다 — 같은 프레임에 메뉴까지 닫히지 않게
+                bool dialogBusy = ConfirmDialog.Current != null || ConfirmDialog.LastClosedFrame == Time.frameCount;
+                if (keyboard.escapeKey.wasPressedThisFrame && !dialogBusy)
                 {
-                    if (waypoints.Count > 0) waypoints.Clear();
-                    else Cancel();
+                    if (hud.MenuShown) hud.ShowMenu(false);
+                    else if (waypoints.Count > 0) waypoints.Clear();
+                    else if (armed.IsValid || redeploying.IsValid) Cancel();
+                    else hud.ShowMenu(true);
                 }
 
                 if (keyboard.tabKey.wasPressedThisFrame) CycleAlly(snapshot);
                 bool enter = keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
                 if (enter && waypoints.Count > 0) ConfirmMove(projected);
+                else if (enter && armed.IsValid && !hud.MenuShown) ConfirmArmed(projected);
                 else if (enter && !armed.IsValid && !hud.MenuShown && session.IsPlayerTurn(projected)) OnEndTurn();
 
                 // 숫자 키 1~9 = 패의 그 자리 카드 (시안의 카드 위 숫자)
@@ -352,13 +361,14 @@ namespace ProjectS.Presentation.Battle
         private void OnCardClicked(CardId card)
         {
             if (session.IsOver) return;
+            var projected = session.Manager.Project(Team.Player);
             if (armed == card)
             {
-                Disarm();
+                // 대상을 다 고른(대상 없는·자기 자신) 카드는 한 번 더 누르면 사용 확정, 아니면 고르기 취소
+                if (!ConfirmArmed(projected)) Disarm();
                 return;
             }
 
-            var projected = session.Manager.Project(Team.Player);
             if (armed.IsValid && PickHandCard(card, projected)) return;
             redeploying = UnitId.None;
             if (!session.TryGetCard(projected.State, card, out var action, out var caster)) return;
@@ -367,7 +377,15 @@ namespace ProjectS.Presentation.Battle
             waypoints.Clear();
             if (caster.IsValid) Select(caster);
             AutoPickSelf(action, caster);
-            if (chosen.Count >= action.Card.Skill.Steps.Count) SubmitCard(action, caster);
+        }
+
+        /// <summary>고른 카드가 대상을 다 갖췄으면(대상 없음·자기 자신) 사용을 확정한다. 확정했으면 true.</summary>
+        private bool ConfirmArmed(ProjectedState projected)
+        {
+            if (!armed.IsValid || !session.TryGetCard(projected.State, armed, out var action, out var caster)) return false;
+            if (chosen.Count < action.Card.Skill.Steps.Count) return false;
+            SubmitCard(action, caster);
+            return true;
         }
 
         /// <summary>'자기 자신' 단계는 고를 것이 하나뿐이라 바로 채운다.</summary>
@@ -416,7 +434,7 @@ namespace ProjectS.Presentation.Battle
             if (redeploying.IsValid) return $"{built.Label(redeploying)}: 배치 칸을 클릭하세요   우클릭: 취소";
             if (!armed.IsValid || !session.TryGetCard(projected.State, armed, out var action, out _)) return null;
             var steps = action.Card.Skill.Steps;
-            if (chosen.Count >= steps.Count) return null;
+            if (chosen.Count >= steps.Count) return $"{action.Card.Name}: 카드를 한 번 더 누르거나 Enter 로 사용   우클릭·Esc: 취소";
             var step = steps[chosen.Count];
             if (step.Choice == TargetChoice.HandCard)
             {
@@ -635,6 +653,35 @@ namespace ProjectS.Presentation.Battle
                     return marks;
                 }
 
+                // 거리 제한이 없는 단계: 맵 전체 대신 유닛(과 벽)이 있는 칸만 칠한다 — 유닛을 고르는 단계는 고를 수 있는 대상만,
+                // 타일을 고르는 단계(포격·기총 난사)는 아군·적 유닛의 칸. 타일 단계는 빈 칸도 그대로 고를 수 있다.
+                if (step.Range == RangeBasis.None)
+                {
+                    var spots = snapshot.Units.Where(u => !u.IsDefeated)
+                        .Select(u => u.ProjectedDefeated ? u.Position : u.ProjectedPosition)
+                        .Where(p => p.HasValue).Select(p => p.Value).ToList();
+                    if (step.PicksMapObject)
+                        spots.AddRange(snapshot.MapObjects.Where(o => !o.IsTrap && !o.ProjectedDestroyed && o.Position.HasValue)
+                            .Select(o => o.Position.Value));
+                    foreach (var c in spots.Distinct())
+                    {
+                        if (step.Choice == TargetChoice.Tile)
+                        {
+                            marks[c] = TileMark.Target;
+                            continue;
+                        }
+
+                        foreach (var candidate in Candidates(step, c, snapshot))
+                            if (action.CheckPartial(projected, armed, caster, Team.Player, chosen.Append(candidate).ToList()).IsOk)
+                            {
+                                marks[c] = TileMark.Target;
+                                break;
+                            }
+                    }
+
+                    return marks;
+                }
+
                 foreach (var c in range)
                 {
                     marks[c] = TileMark.Range;
@@ -717,7 +764,10 @@ namespace ProjectS.Presentation.Battle
             goals.Add(GameText.ObjectiveSurvive);
             hud.SetObjectives(goals);
             hud.SetTurn(turn.TurnNumber, stage.TurnLimit, turn.ActiveTeam == Team.Player);
-            hud.SetSp(sp.Available, stage.SpMax);
+            int pendingCost = armed.IsValid && session.TryGetCard(projected.State, armed, out var armedAction, out var armedCaster)
+                ? session.Display.CardSpCost(Team.Player, armedAction, armedCaster)
+                : 0;
+            hud.SetSp(sp.Available, stage.SpMax, pendingCost);
             hud.SetMoveHint(waypoints.Count > 0);
 
             bool playerTurn = session.IsPlayerTurn(projected) && !session.IsOver;
