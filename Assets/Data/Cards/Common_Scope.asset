@@ -24,7 +24,7 @@ MonoBehaviour:
     fromStep: -1
   effects:
   - kind: 6
-    amount: 2
+    amount: 1
     targetStep: 0
     secondStep: 1
     ignoreDefense: 0
@@ -32,13 +32,13 @@ MonoBehaviour:
     stat: 3
     role: 0
     multiplyPercent: 100
-    turns: 1
+    turns: 2
     areaSize: 3
     relation: 0
     label: 
   tags: []
   copiesInDeck: 1
-  description: "\uC544\uAD70 \uD558\uB098 \uC0AC\uAC70\uB9AC +2 (1\uD134)"
+  description: "\uC544\uAD70 \uD558\uB098 \uC0AC\uAC70\uB9AC +1 (2\uD134)"
   ultimate: 0
   cutscene: {fileID: 0}
   art: {fileID: 21300000, guid: b9302ea7334fcde4eb1ded9fdef26ec1, type: 3}

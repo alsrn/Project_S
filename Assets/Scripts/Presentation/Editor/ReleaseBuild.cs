@@ -14,7 +14,7 @@ namespace ProjectS.Presentation.Editor
     public static class ReleaseBuild
     {
         /// <summary>수정할 때마다 마지막 자리를 1씩 올린다 (CLAUDE.md 릴리즈 빌드).</summary>
-        public const string Version = "0.1.4";
+        public const string Version = "0.1.5";
         public const string Company = "7등분의 오타쿠";
         public const string Product = "Project S";
 

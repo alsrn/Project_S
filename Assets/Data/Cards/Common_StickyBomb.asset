@@ -24,7 +24,7 @@ MonoBehaviour:
     fromStep: -1
   effects:
   - kind: 6
-    amount: -10
+    amount: -15
     targetStep: 0
     secondStep: 1
     ignoreDefense: 0
@@ -38,7 +38,7 @@ MonoBehaviour:
     label: 
   tags: []
   copiesInDeck: 1
-  description: "\uC801 \uD558\uB098 \uC774\uB3D9\uB825 \u221210 (2\uD134)"
+  description: "\uC801 \uD558\uB098 \uC774\uB3D9\uB825 \u221215 (2\uD134)"
   ultimate: 0
   cutscene: {fileID: 0}
   art: {fileID: 21300000, guid: ce273df04fa289b45b438b936d033490, type: 3}
