@@ -302,6 +302,56 @@ namespace ProjectS.Core.Tests
         }
     }
 
+    /// <summary>턴 시작 드로우는 패 한도까지만, 카드 버리기 (2026-12-03).</summary>
+    public sealed class HandLimitTests
+    {
+        private static (BattleState state, ActionManager manager, List<CardId> hand) Create(int inHand, int inDeck)
+        {
+            var setup = new BattleSetup(4, 4);
+            setup.AddUnit("a", Team.Player, new UnitStats(Fixed.FromInt(100), Fixed.FromInt(10), Fixed.Zero, 3, 4), new GridCoord(0, 0));
+            setup.AddUnit("e", Team.Enemy, new UnitStats(Fixed.FromInt(100), Fixed.FromInt(10), Fixed.Zero, 3, 4), new GridCoord(3, 3));
+            var hand = new List<CardId>();
+            for (int i = 0; i < inHand; i++) hand.Add(setup.AddCard("x", UnitId.None, CardZone.Hand));
+            for (int i = 0; i < inDeck; i++) setup.AddCard("x", UnitId.None, CardZone.Deck);
+            setup.SetResource(TestBattle.PlayerSp, 0);
+            setup.SetTurn(Team.Player, 2);
+            var state = setup.Build();
+            var rules = new BattleRules(NumberRules.Default, MovementRules.Default, CardCancelDestination.Hand, new TurnRules(10, 5, 2, 6));
+            return (state, new ActionManager(state, new SeededRandom(1), null, null, null, rules), hand);
+        }
+
+        private static void NextPlayerTurn(ActionManager manager, BattleState state)
+        {
+            Assert.IsTrue(manager.EndTurn(Team.Player).Accepted);
+            for (int i = 0; i < 5; i++) manager.Update();
+            Assert.IsTrue(manager.EndTurn(Team.Enemy).Accepted);
+            for (int i = 0; i < 5; i++) manager.Update();
+            Assert.AreEqual(Team.Player, state.Turn.ActiveTeam);
+        }
+
+        [TestCase(3, 5)]
+        [TestCase(5, 6)]
+        [TestCase(6, 6)]
+        public void TurnStartDraw_StopsAtHandLimit(int inHand, int expected)
+        {
+            var (state, manager, _) = Create(inHand, 10);
+            NextPlayerTurn(manager, state);
+            Assert.AreEqual(expected, state.Cards.Zone(CardZone.Hand).Count, "2장씩, 패 한도 6 까지만");
+        }
+
+        [Test]
+        public void DiscardCard_MovesHandCardToDiscard_NoCost_NotLastUsed()
+        {
+            var (state, manager, hand) = Create(3, 0);
+            Assert.IsTrue(manager.Submit(DiscardCardActionDefinition.Request(hand[1])).Accepted);
+            for (int i = 0; i < 5; i++) manager.Update();
+            Assert.IsTrue(state.Cards.TryGetZone(hand[1], out var zone) && zone == CardZone.Discard);
+            Assert.AreEqual(2, state.Cards.Zone(CardZone.Hand).Count);
+            Assert.AreEqual(CardId.None, state.Cards.LastUsed, "버리기는 사용이 아니다 (재충전 대상 아님)");
+            Assert.IsFalse(manager.Submit(DiscardCardActionDefinition.Request(hand[1])).Accepted, "이미 버린 카드");
+        }
+    }
+
     internal static class SubmitResultTestExtensions
     {
         /// <summary>기절이 아니라 다른 사유(사거리 등)로만 거부됐거나 받아들여졌는지.</summary>

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using ProjectS.Core.Passives;
 using ProjectS.Core.State;
@@ -33,7 +34,7 @@ namespace ProjectS.Core.Rules
 
         /// <summary>
         /// 턴 시작 처리 (7.2). 그 진영의 전장에 있는 유닛마다 이동 횟수와 이동 예산을 한 턴 값으로 다시 채운다 (전투 초기화와 같은 계산식).
-        /// 플레이어 턴이면 SP 를 최대치로 채우고 카드를 뽑는다 — 첫 턴은 첫 패 장수까지, 그 뒤로는 턴당 장수 (TurnRules).
+        /// 플레이어 턴이면 SP 를 최대치로 채우고 카드를 뽑는다 — 첫 턴은 첫 패 장수까지, 그 뒤로는 턴당 장수, 둘 다 패 한도까지만 (TurnRules).
         /// 드로우는 예상 계산에 반영하지 않는다 (5.2).
         /// </summary>
         public static void StartTurn(RuleContext ctx, Team team, BattleRules rules)
@@ -49,9 +50,11 @@ namespace ProjectS.Core.Rules
             if (team == Team.Player)
             {
                 SetCurrent(ctx, ResourceKey.ForTeam(ResourceKind.Sp, team), rules.Turn.SpMax);
-                int draw = state.Turn.TurnNumber <= 1
-                    ? rules.Turn.InitialHand - state.Cards.Zone(CardZone.Hand).Count
-                    : rules.Turn.DrawPerTurn;
+                // 턴 시작 드로우는 패 한도까지만 (2026-12-03): 패가 이미 한도면 뽑지 않고, 한도까지 남은 만큼만 뽑는다.
+                // 카드 효과로 뽑는 것은 한도를 넘길 수 있다 (턴 종료 때 DiscardExcess).
+                int hand = state.Cards.Zone(CardZone.Hand).Count;
+                int draw = state.Turn.TurnNumber <= 1 ? rules.Turn.InitialHand - hand : rules.Turn.DrawPerTurn;
+                draw = Math.Min(draw, rules.Turn.HandLimit - hand);
                 if (draw > 0 && ctx.Mode != RuleMode.Projection) CardSystem.Draw(ctx, draw);
             }
 

@@ -116,6 +116,7 @@ namespace ProjectS.Presentation.Battle
         private RectTransform targetHint;
         private Text targetHintText;
         private RectTransform redeployRow;
+        private Button discardButton;
         private string redeploySignature;
         private Image menuPanel;
         private Text toastText;
@@ -224,6 +225,11 @@ namespace ProjectS.Presentation.Battle
             targetHintText.rectTransform.Fill();
             targetHint.gameObject.SetActive(false);
 
+            // 고른 카드 버리기 (안내 줄 오른쪽). 한 번 누르면 확인 상태, 한 번 더 누르면 버린다
+            discardButton = UiKit.Button(root, "버리기", () => DiscardClicked?.Invoke(), 20);
+            ((RectTransform)discardButton.transform).PlaceAt(new Vector2(0.5f, 0), new Vector2(420, 236), new Vector2(180, 44));
+            discardButton.gameObject.SetActive(false);
+
             // 턴 종료 위: 회수한 아군 재배치 버튼 (긴급 탈출 장치)
             redeployRow = UiKit.Rect("Redeploy", root);
             UiKit.At(redeployRow, 1632, 700, 227, 200);
@@ -279,11 +285,16 @@ namespace ProjectS.Presentation.Battle
         private const float HandSink = 100f;
 
         /// <summary>SP: 최대치만큼 칸을 아래부터 쌓고 쓸 수 있는 만큼 채운다 (그림이 없으면 색 칸). 옆에 남은 SP 숫자.</summary>
-        /// <param name="pending">고른 카드가 쓸 SP — 그만큼의 칸이 깜빡이고, 숫자는 쓴 뒤의 값(노랑)으로 보인다.</param>
-        public void SetSp(int available, int max, int pending = 0)
+        /// <param name="after">
+        /// 고른 카드를 쓴 뒤의 예상 SP (없으면 미리보기 없음). 줄어드는 칸은 노랗게, 늘어나는 칸(SP 회복)은 초록으로 깜빡이고,
+        /// 숫자는 쓴 뒤의 값으로 보인다.
+        /// </param>
+        public void SetSp(int available, int max, int? after = null)
         {
-            pending = Mathf.Clamp(pending, 0, Mathf.Max(0, available));
-            spText.text = pending > 0 ? $"<color=#f3c04d>{available - pending}</color>" : available.ToString();
+            int target = Mathf.Clamp(after ?? available, 0, max);
+            spText.text = target < available ? $"<color=#f3c04d>{target}</color>"
+                : target > available ? $"<color=#7dff8a>{target}</color>"
+                : available.ToString();
             float blink = 0.3f + 0.7f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5f));
             while (spSlots.Count < max)
             {
@@ -303,7 +314,8 @@ namespace ProjectS.Presentation.Battle
                 var sprite = full ? skin.spFull : skin.spEmpty;
                 slot.sprite = sprite;
                 slot.color = sprite != null ? Color.white : full ? new Color(0.3f, 0.75f, 0.95f) : new Color(0.15f, 0.16f, 0.18f);
-                if (full && i >= available - pending) slot.color = new Color(1f, 0.85f, 0.35f, blink);
+                if (full && i >= target) slot.color = new Color(1f, 0.85f, 0.35f, blink);
+                else if (!full && i < target) slot.color = new Color(0.45f, 1f, 0.55f, blink);
                 var rt = slot.rectTransform;
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0f);
                 rt.sizeDelta = new Vector2(42, Mathf.Min(12f, step - 3f));
@@ -318,6 +330,18 @@ namespace ProjectS.Presentation.Battle
         {
             targetHint.gameObject.SetActive(!string.IsNullOrEmpty(text));
             if (!string.IsNullOrEmpty(text)) targetHintText.text = text;
+        }
+
+        /// <summary>'버리기' 버튼.</summary>
+        public event Action DiscardClicked;
+
+        /// <summary>고른 카드 버리기 버튼. confirming 이면 '버리기 확인'(강조)으로 보인다.</summary>
+        public void SetDiscard(bool shown, bool confirming)
+        {
+            discardButton.gameObject.SetActive(shown);
+            if (!shown) return;
+            discardButton.SetText(confirming ? "버리기 확인" : "버리기 (X)");
+            discardButton.image.color = confirming ? new Color(0.75f, 0.3f, 0.25f) : UiKit.ButtonColor;
         }
 
         /// <summary>재배치 버튼을 누르면 그 유닛.</summary>

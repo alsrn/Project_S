@@ -182,6 +182,31 @@ namespace ProjectS.Core.Actions
     }
 
     /// <summary>
+    /// 패의 카드 버리기 (2026-12-03 [임시]): 플레이어가 자기 턴에 패의 카드 한 장을 비용 없이 버린다 (유틸 카드만 쌓였을 때).
+    /// 카드 사용이 아니다 — 예약 구역을 거치지 않고, '마지막으로 사용한 카드'(재충전)도 바뀌지 않는다. 대상: [카드].
+    /// </summary>
+    public sealed class DiscardCardActionDefinition : ActionDefinition
+    {
+        public static readonly DiscardCardActionDefinition Instance = new DiscardCardActionDefinition();
+
+        public override string Name => "카드 버리기";
+        public override ActionCategory Category => ActionCategory.Card;
+
+        public static ActionRequest Request(CardId card, Team team = Team.Player) =>
+            new ActionRequest(Instance, new ActionArgs(ActionSource.Player, team, UnitId.None, new[] { TargetRef.ForCard(card) }));
+
+        public override Judgement Judge(JudgeContext context, ActionArgs args)
+        {
+            if (args.Targets.Count != 1 || args.Targets[0].Kind != TargetKind.Card) return Judgement.Fail("버릴 카드가 필요합니다");
+            return context.State.Cards.TryGetZone(args.Targets[0].Card, out var zone) && zone == CardZone.Hand
+                ? Judgement.Ok
+                : Judgement.Fail("패에 있는 카드만 버릴 수 있습니다");
+        }
+
+        public override void Execute(RuleContext ctx, ActionArgs args) => CardSystem.Move(ctx, args.Targets[0].Card, CardZone.Discard);
+    }
+
+    /// <summary>
     /// 재배치 (긴급 탈출 장치로 회수한 아군) [임시 규칙]: 플레이어 턴에, 회수 표식이 사라진 격자 밖의 살아 있는 아군을
     /// 배치 가능 칸 중 멈출 수 있는 칸에 놓는다. HP 는 최대 HP 의 절반이 되고, 그 턴의 이동 횟수·예산을 새로 채운다.
     /// 시전자가 없는 행동이다 (격자 밖 유닛은 행동 주체가 될 수 없으므로). 대상: [유닛, 타일].

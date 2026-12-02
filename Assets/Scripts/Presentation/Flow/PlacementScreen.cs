@@ -14,7 +14,7 @@ namespace ProjectS.Presentation.Flow
 {
     /// <summary>
     /// 유닛 배치 (1.2). 장부를 만들기 전 단계라 장부 없이 스테이지 정의만으로 그린다.
-    /// 오른쪽 목록에서 캐릭터를 고르고(또는 배치된 말을 클릭) 파란 배치 칸을 클릭하면 그 칸에 놓는다. 이미 다른 캐릭터가 있으면 자리를 바꾼다.
+    /// 오른쪽 목록 또는 숫자 키 1·2·3 … 으로 캐릭터를 고르고 파란 배치 칸을 클릭하면 그 칸에 놓는다 (키보드 + 마우스, 2026-12-03). 이미 다른 캐릭터가 있으면 자리를 바꾼다.
     /// 처음에는 자동 배치로 채워 두므로 바로 시작해도 된다.
     /// </summary>
     public sealed class PlacementScreen : MonoBehaviour
@@ -83,7 +83,7 @@ namespace ProjectS.Presentation.Flow
             }
 
             var top = UiKit.Panel("Top", root, UiKit.PanelColor).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(0, -56), Vector2.zero);
-            UiKit.Label(top, $"{stage.DisplayName} · 배치   <color=#a0a6b0>캐릭터를 고르고 파란 칸을 클릭하세요. 적 위치를 보고 정하세요.</color>", 22)
+            UiKit.Label(top, $"{stage.DisplayName} · 배치   <color=#a0a6b0>숫자 키(1~{party.Count})나 오른쪽 목록으로 캐릭터를 고르고 파란 칸을 클릭하세요. 적 위치를 보고 정하세요.</color>", 22)
                 .rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20, 0), Vector2.zero);
 
             var panel = UiKit.Panel("Slots", root, UiKit.PanelColor).rectTransform
@@ -125,6 +125,13 @@ namespace ProjectS.Presentation.Flow
 
         private void Update()
         {
+            // 숫자 키 1~n = 그 순서의 캐릭터 고르기 (위 줄 숫자·숫자 패드)
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
+                for (int i = 0; i < party.Count && i < 9; i++)
+                    if (keyboard[Key.Digit1 + i].wasPressedThisFrame || keyboard[Key.Numpad1 + i].wasPressedThisFrame)
+                        Select(i);
+
             var mouse = Mouse.current;
             if (mouse != null)
             {

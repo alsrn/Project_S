@@ -19,7 +19,7 @@ namespace ProjectS.Core.Tests
         }
 
         [Test]
-        public void FirstTurnDrawsToInitialHand_LaterTurnsDrawTwo_TurnEndDiscardsOldestOverLimit()
+        public void FirstTurnDrawsToInitialHand_LaterTurnsDrawTwoUpToLimit_TurnEndDiscardsOldestOverLimit()
         {
             var setup = new BattleSetup(4, 2);
             var a = setup.AddUnit("ally", Team.Player, Stats(), C(0, 0));
@@ -37,12 +37,18 @@ namespace ProjectS.Core.Tests
             Assert.AreEqual(5, hand.Count, "첫 턴은 5장까지");
             var firstDrawn = hand.Take(2).ToList();
 
-            // 턴 2: 5 + 2 = 7 장 → 턴 종료 때 한도 6 을 넘는 1장(가장 먼저 뽑은 카드)을 버린다
+            // 턴 2: 5 + 2 = 7 이 아니라 패 한도 6 까지만 뽑는다 (2026-12-03)
             Assert.IsTrue(manager.EndTurn(Team.Player).Accepted);
             Run(manager);
             Assert.IsTrue(manager.EndTurn(Team.Enemy).Accepted);
             Run(manager);
-            Assert.AreEqual(7, state.Cards.Zone(CardZone.Hand).Count, "2턴부터는 2장 — 뽑을 때는 한도를 넘을 수 있다");
+            Assert.AreEqual(6, state.Cards.Zone(CardZone.Hand).Count, "턴 시작 드로우는 패 한도까지만");
+
+            // 카드 효과로 뽑으면 한도를 넘을 수 있다 → 턴 종료 때 넘는 장수만큼 가장 먼저 뽑은 카드부터 버린다
+            var draw = new SkillActionDefinition("추가 지원", new SkillDefinition(null, new SkillEffect[] { new DrawCardsEffect(1) }), rules);
+            Assert.IsTrue(manager.Submit(SkillActionDefinition.Request(draw, UnitId.None, Team.Player, new TargetRef[0], ActionSource.Player)).Accepted);
+            Run(manager);
+            Assert.AreEqual(7, state.Cards.Zone(CardZone.Hand).Count, "카드 효과로는 한도를 넘는다");
 
             Assert.IsTrue(manager.EndTurn(Team.Player).Accepted);
             Run(manager);

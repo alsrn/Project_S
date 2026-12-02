@@ -83,6 +83,9 @@ namespace ProjectS.Presentation.Battle
         private readonly List<CardId> handOrder = new List<CardId>();
         private Team? pendingTurnFocus = Team.Player;
 
+        /// <summary>고른 카드를 버릴지 확인하는 중 ('버리기'를 한 번 누름).</summary>
+        private bool discarding;
+
         /// <summary>재배치할 칸을 고르는 중인 유닛 (긴급 탈출 장치). 없으면 None.</summary>
         private UnitId redeploying;
 
@@ -118,6 +121,7 @@ namespace ProjectS.Presentation.Battle
             hud.ContinueClicked += () => Finished?.Invoke(this, Report());
             hud.ExitClicked += () => Exited?.Invoke(this);
             hud.RedeployClicked += OnRedeployClicked;
+            hud.DiscardClicked += OnDiscardClicked;
             hud.SetQueueVisible(showQueue);
 
             var log = new UnityBattleLog();
@@ -221,8 +225,10 @@ namespace ProjectS.Presentation.Battle
                 }
 
                 if (keyboard.tabKey.wasPressedThisFrame) CycleAlly(snapshot);
+                if (keyboard.xKey.wasPressedThisFrame && armed.IsValid && !hud.MenuShown) OnDiscardClicked();
                 bool enter = keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
                 if (enter && waypoints.Count > 0) ConfirmMove(projected);
+                else if (enter && armed.IsValid && discarding && !hud.MenuShown) OnDiscardClicked();
                 else if (enter && armed.IsValid && !hud.MenuShown) ConfirmArmed(projected);
                 else if (enter && !armed.IsValid && !hud.MenuShown && session.IsPlayerTurn(projected)) OnEndTurn();
 
@@ -253,7 +259,7 @@ namespace ProjectS.Presentation.Battle
             if (overUi || !hovered.HasValue || !mouse.leftButton.wasPressedThisFrame) return;
 
             if (redeploying.IsValid) PlaceRedeploy(hovered.Value, projected);
-            else if (armed.IsValid) PickTarget(hovered.Value, snapshot, projected);
+            else if (armed.IsValid && !discarding) PickTarget(hovered.Value, snapshot, projected);
             else ClickBoard(hovered.Value, snapshot, projected);
         }
 
@@ -362,6 +368,12 @@ namespace ProjectS.Presentation.Battle
         {
             if (session.IsOver) return;
             var projected = session.Manager.Project(Team.Player);
+            if (armed == card && discarding)
+            {
+                Disarm();
+                return;
+            }
+
             if (armed == card)
             {
                 // 대상을 다 고른(대상 없는·자기 자신) 카드는 한 번 더 누르면 사용 확정, 아니면 고르기 취소
@@ -432,6 +444,7 @@ namespace ProjectS.Presentation.Battle
         private string TargetHint(ProjectedState projected)
         {
             if (redeploying.IsValid) return $"{built.Label(redeploying)}: 배치 칸을 클릭하세요   우클릭: 취소";
+            if (discarding) return "이 카드를 버릴까요?  '버리기 확인'·X·Enter: 버리기   우클릭·Esc: 취소";
             if (!armed.IsValid || !session.TryGetCard(projected.State, armed, out var action, out _)) return null;
             var steps = action.Card.Skill.Steps;
             if (chosen.Count >= steps.Count) return $"{action.Card.Name}: 카드를 한 번 더 누르거나 Enter 로 사용   우클릭·Esc: 취소";
@@ -558,6 +571,25 @@ namespace ProjectS.Presentation.Battle
         {
             armed = CardId.None;
             chosen.Clear();
+            discarding = false;
+        }
+
+        /// <summary>
+        /// 고른 카드 버리기 (2026-12-03 [임시]): 첫 번째는 확인 상태, 두 번째에 비용 없이 버린다. 사용이 아니라 재충전 대상도 아니다.
+        /// </summary>
+        private void OnDiscardClicked()
+        {
+            if (session.IsOver || !armed.IsValid) return;
+            if (!discarding)
+            {
+                chosen.Clear();
+                discarding = true;
+                return;
+            }
+
+            var card = armed;
+            Disarm();
+            session.Manager.Submit(DiscardCardActionDefinition.Request(card));
         }
 
         private void CycleAlly(DisplaySnapshot snapshot)
@@ -618,7 +650,7 @@ namespace ProjectS.Presentation.Battle
 
             if (armed.IsValid)
             {
-                if (!session.TryGetCard(projected.State, armed, out var action, out var caster)) return marks;
+                if (discarding || !session.TryGetCard(projected.State, armed, out var action, out var caster)) return marks;
                 var steps = action.Card.Skill.Steps;
                 foreach (var t in chosen.Where(t => t.Kind == TargetKind.Unit))
                     if (snapshot.TryGetUnit(t.Unit, out var u) && u.ProjectedPosition.HasValue) marks[u.ProjectedPosition.Value] = TileMark.Chosen;
@@ -764,14 +796,12 @@ namespace ProjectS.Presentation.Battle
             goals.Add(GameText.ObjectiveSurvive);
             hud.SetObjectives(goals);
             hud.SetTurn(turn.TurnNumber, stage.TurnLimit, turn.ActiveTeam == Team.Player);
-            int pendingCost = armed.IsValid && session.TryGetCard(projected.State, armed, out var armedAction, out var armedCaster)
-                ? session.Display.CardSpCost(Team.Player, armedAction, armedCaster)
-                : 0;
-            hud.SetSp(sp.Available, stage.SpMax, pendingCost);
+            hud.SetSp(sp.Available, stage.SpMax, SpAfterArmed(projected, sp.Available, stage.SpMax));
             hud.SetMoveHint(waypoints.Count > 0);
 
             bool playerTurn = session.IsPlayerTurn(projected) && !session.IsOver;
             hud.SetTargetHint(playerTurn ? TargetHint(projected) : null);
+            hud.SetDiscard(playerTurn && armed.IsValid, discarding);
             hud.SetRedeploy(RedeployButtons(projected, playerTurn));
             hud.SetEndTurn(playerTurn, playerTurn ? "턴 종료" : "적 턴");
             hud.SetQueue(QueueLines());
@@ -798,6 +828,18 @@ namespace ProjectS.Presentation.Battle
                 var outcome = session.Manager.Outcome;
                 hud.ShowResult(outcome.Result == StageResult.Victory ? "승리" : "패배", outcome.Reason);
             }
+        }
+
+        /// <summary>
+        /// 고른 카드를 쓴 뒤의 예상 SP: 비용을 빼고, SP 회복 효과는 턴 최대치까지 더한다 (RestoreSpEffect 와 같은 상한).
+        /// 고른 카드가 없거나 버리기 확인 중이면 null.
+        /// </summary>
+        private int? SpAfterArmed(ProjectedState projected, int available, int max)
+        {
+            if (!armed.IsValid || discarding || !session.TryGetCard(projected.State, armed, out var action, out var caster)) return null;
+            int after = available - session.Display.CardSpCost(Team.Player, action, caster);
+            int gain = action.Card.Skill.Effects.OfType<RestoreSpEffect>().Sum(e => e.Amount);
+            return gain > 0 ? Math.Min(max, after + gain) : after;
         }
 
         private List<HandCard> HandCards(DisplaySnapshot snapshot, ProjectedState projected, int spAvailable, bool playerTurn)
