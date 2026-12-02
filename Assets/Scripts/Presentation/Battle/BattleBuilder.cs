@@ -130,6 +130,10 @@ namespace ProjectS.Presentation.Battle
 
             foreach (var (cardId, owner) in deck) setup.AddCard(cardId, owner, CardZone.Deck);
 
+            // 카드 태그 모음 (복제·재충전이 '안 되는 카드'를 알아본다)을 규칙 설정값에 싣는다
+            built.Rules = new BattleRules(built.Rules.Numbers, built.Rules.Movement, built.Rules.CardCancel, built.Rules.Turn,
+                new CardBook(built.Cards.Values.Select(c => (c.Id, (IEnumerable<string>)c.Tags))));
+
             // 패시브 카탈로그: 캐릭터 패시브 + 카드·적 기술이 거는 상태이상 (12.1)
             built.Passives = new PassiveCatalog(SamplePassives.All(), built.Cards.Values.SelectMany(c => c.Skill.Statuses));
 

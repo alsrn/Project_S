@@ -16,6 +16,14 @@ namespace ProjectS.Core.Passives
         /// <summary>해로운 효과인지. 디버프 해제(CleanseEffect)가 이 값으로 지울 것을 고른다.</summary>
         public virtual bool IsDebuff => false;
 
+        /// <summary>가진 유닛이 카드·기술을 쓸 수 없는지 (기절). 이동은 턴 시작에 이동 횟수를 0 으로 만들어 막는다.</summary>
+        public virtual bool BlocksActions => false;
+
+        /// <summary>
+        /// '피해를 받은 후' 반응 지점 (12.3). 가진 유닛이 피해를 받고 살아남았을 때, 그 유닛의 패시브 다음에 호출된다 (반격).
+        /// </summary>
+        public virtual void AfterDamageTaken(RuleContext ctx, UnitId holder, StatusRecord status, DamageEvent damage) { }
+
         /// <summary>스택형이면 최대 스택 (화면의 스택 막대가 칸 수로 쓴다). 0 = 스택형 아님. 표시용이다.</summary>
         public virtual int MaxStacks => 0;
 
@@ -28,6 +36,16 @@ namespace ProjectS.Core.Passives
         /// <summary>
         /// 남은 턴을 1 줄이고, 0 이 되면 지운다. 턴을 세는 상태이상이 턴 시작에서 부르는 공통 절차.
         /// </summary>
+        /// <summary>
+        /// 건 쪽(출처 유닛) 진영의 턴이 시작될 때 남은 턴을 1 줄인다 — 카드가 거는 기간 효과의 공통 기준 [잠정].
+        /// 출처가 없으면(공용 카드) 플레이어 턴 시작 기준.
+        /// </summary>
+        protected static void TickBySource(RuleContext ctx, UnitId holder, StatusRecord status, Team team)
+        {
+            var countingTeam = ctx.State.Units.TryGet(status.Source, out var source) ? source.Team : Team.Player;
+            if (team == countingTeam) TickDown(ctx, holder, status);
+        }
+
         protected static void TickDown(RuleContext ctx, UnitId holder, StatusRecord status)
         {
             if (status.RemainingTurns <= 1) UnitState.RemoveStatus(ctx, holder, status.StatusId, status.Source);

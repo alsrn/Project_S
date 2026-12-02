@@ -44,6 +44,8 @@ namespace ProjectS.Presentation.Battle
     ///   칸을 클릭할 때마다 경유지가 늘고(구간마다 최단 경로), 마지막 칸을 다시 클릭하거나 Enter 로 이동 요청. 오른쪽 클릭 = 마지막 경유지 취소.
     /// - 카드 클릭 = 카드 고르기. 주황 칸 = 거리 조건, 빨간 칸 = 고를 수 있는 대상. 대상을 다 고르면 바로 요청한다 (4.6).
     ///   '자기 자신' 단계는 자동으로 고른다. 경로 단계는 목적지를 클릭한다.
+    /// - 패의 카드를 고르는 카드(복제·큰 거 한 방)는 고른 뒤 패의 카드를 클릭(또는 숫자 키)해 대상으로 고른다.
+    /// - 긴급 탈출 장치로 회수한 아군은 다음 턴부터 턴 종료 위의 '재배치' 버튼 → 배치 칸 클릭으로 다시 놓는다.
     /// - 오른쪽 클릭·Esc = 카드 취소 / 선택 해제. Tab = 다음 아군. 적 말 클릭 = 정보 보기.
     /// - 요청은 Queue 에 쌓인다. 앞 행동이 재생되는 동안에도 다음 행동을 예약할 수 있다 (4.5 의 이동 연출 중 이동 거부 정책은 그대로).
     ///
@@ -77,6 +79,9 @@ namespace ProjectS.Presentation.Battle
         private readonly List<CardId> handOrder = new List<CardId>();
         private Team? pendingTurnFocus = Team.Player;
 
+        /// <summary>재배치할 칸을 고르는 중인 유닛 (긴급 탈출 장치). 없으면 None.</summary>
+        private UnitId redeploying;
+
         /// <summary>유닛을 고르면 보이는 반경 (칸).</summary>
         private const float SelectRadius = 10f;
 
@@ -108,6 +113,7 @@ namespace ProjectS.Presentation.Battle
             hud.EndTurnClicked += OnEndTurn;
             hud.ContinueClicked += () => Finished?.Invoke(this, Report());
             hud.ExitClicked += () => Exited?.Invoke(this);
+            hud.RedeployClicked += OnRedeployClicked;
             hud.SetQueueVisible(showQueue);
 
             var log = new UnityBattleLog();
@@ -123,6 +129,7 @@ namespace ProjectS.Presentation.Battle
                 // 실행 직전 다시 확인(Revalidate)에서 거부되면 기본 문구만 띄운다 (CLAUDE.md 「v3 반영 전 변경」)
                 if (n.Action.Status == ActionStatus.Failed && n.Action.Args.Source == ActionSource.Player)
                     hud.Toast(n.Action.Definition.Category == ActionCategory.Move ? "이곳으로 이동할 수 없습니다"
+                        : n.Action.Definition is RedeployActionDefinition ? "그 칸에 놓을 수 없습니다"
                         : n.Action.Definition is CardActionDefinition c && c.Card.Skill.Effects.OfType<DamageEffect>().Any() ? "대상을 공격할 수 없습니다"
                         : "카드를 사용할 수 없습니다");
                 foreach (var turn in n.AppliedChanges.OfType<TurnChanged>()) pendingTurnFocus = turn.TeamAfter;
@@ -236,7 +243,8 @@ namespace ProjectS.Presentation.Battle
             }
             if (overUi || !hovered.HasValue || !mouse.leftButton.wasPressedThisFrame) return;
 
-            if (armed.IsValid) PickTarget(hovered.Value, snapshot, projected);
+            if (redeploying.IsValid) PlaceRedeploy(hovered.Value, projected);
+            else if (armed.IsValid) PickTarget(hovered.Value, snapshot, projected);
             else ClickBoard(hovered.Value, snapshot, projected);
         }
 
@@ -351,6 +359,8 @@ namespace ProjectS.Presentation.Battle
             }
 
             var projected = session.Manager.Project(Team.Player);
+            if (armed.IsValid && PickHandCard(card, projected)) return;
+            redeploying = UnitId.None;
             if (!session.TryGetCard(projected.State, card, out var action, out var caster)) return;
             armed = card;
             chosen.Clear();
@@ -369,12 +379,67 @@ namespace ProjectS.Presentation.Battle
                 chosen.Add(TargetRef.ForUnit(caster));
         }
 
+        /// <summary>
+        /// 고른 카드의 지금 단계가 '패의 카드'면 클릭한 카드를 대상으로 고른다 (복제·큰 거 한 방). 대상으로 처리했으면 true.
+        /// 이미 고른 카드를 다시 누르면 그 선택을 되돌린다.
+        /// </summary>
+        private bool PickHandCard(CardId card, ProjectedState projected)
+        {
+            if (!session.TryGetCard(projected.State, armed, out var action, out var caster)) return false;
+            var steps = action.Card.Skill.Steps;
+            if (chosen.Count >= steps.Count || steps[chosen.Count].Choice != TargetChoice.HandCard) return false;
+
+            int already = chosen.FindIndex(t => t.Kind == TargetKind.Card && t.Card == card);
+            if (already >= 0)
+            {
+                chosen.RemoveRange(already, chosen.Count - already);
+                return true;
+            }
+
+            var trial = chosen.Append(TargetRef.ForCard(card)).ToList();
+            var judgement = action.CheckPartial(projected, armed, caster, Team.Player, trial);
+            if (!judgement.IsOk)
+            {
+                hud.Toast(judgement.Reason);
+                return true;
+            }
+
+            chosen.Add(TargetRef.ForCard(card));
+            AutoPickSelf(action, caster);
+            if (chosen.Count >= steps.Count) SubmitCard(action, caster);
+            return true;
+        }
+
+        /// <summary>고른 카드의 다음 단계 안내 (패의 카드 고르기, 줄 방향 고르기). 안내할 것이 없으면 null.</summary>
+        private string TargetHint(ProjectedState projected)
+        {
+            if (redeploying.IsValid) return $"{built.Label(redeploying)}: 배치 칸을 클릭하세요   우클릭: 취소";
+            if (!armed.IsValid || !session.TryGetCard(projected.State, armed, out var action, out _)) return null;
+            var steps = action.Card.Skill.Steps;
+            if (chosen.Count >= steps.Count) return null;
+            var step = steps[chosen.Count];
+            if (step.Choice == TargetChoice.HandCard)
+            {
+                int total = steps.Count(s => s.Choice == TargetChoice.HandCard);
+                int picked = chosen.Count(t => t.Kind == TargetKind.Card);
+                return $"패에서 카드를 고르세요 ({picked}/{total})   우클릭: 취소";
+            }
+
+            if (step.Range == RangeBasis.SameLineAsStep) return "같은 가로줄·세로줄의 칸을 클릭해 방향을 고르세요";
+            return null;
+        }
+
         private void PickTarget(GridCoord c, DisplaySnapshot snapshot, ProjectedState projected)
         {
             if (!session.TryGetCard(projected.State, armed, out var action, out var caster)) return;
             var steps = action.Card.Skill.Steps;
             if (chosen.Count >= steps.Count) return;
             var step = steps[chosen.Count];
+            if (step.Choice == TargetChoice.HandCard)
+            {
+                hud.Toast("패에서 카드를 고르세요");
+                return;
+            }
 
             if (step.Choice == TargetChoice.Path)
             {
@@ -425,8 +490,50 @@ namespace ProjectS.Presentation.Battle
 
         private void Cancel()
         {
-            if (armed.IsValid) Disarm();
+            if (redeploying.IsValid) redeploying = UnitId.None;
+            else if (armed.IsValid) Disarm();
             else Select(UnitId.None);
+        }
+
+        // ---------------- 재배치 (긴급 탈출 장치) ----------------
+
+        private void OnRedeployClicked(UnitId unit)
+        {
+            if (session.IsOver) return;
+            if (redeploying == unit)
+            {
+                redeploying = UnitId.None;
+                return;
+            }
+
+            Disarm();
+            waypoints.Clear();
+            redeploying = unit;
+        }
+
+        private void PlaceRedeploy(GridCoord c, ProjectedState projected)
+        {
+            if (!session.Redeploy.Tiles(projected.State, redeploying).Contains(c))
+            {
+                hud.Toast("배치 칸을 고르세요");
+                return;
+            }
+
+            var unit = redeploying;
+            redeploying = UnitId.None;
+            if (session.Manager.Submit(RedeployActionDefinition.Request(session.Redeploy, unit, c)).Accepted) Select(unit, focus: false);
+        }
+
+        /// <summary>격자 밖에 있는 살아 있는 아군 (회수됨) — 재배치 버튼.</summary>
+        private List<(UnitId, string, bool, bool)> RedeployButtons(ProjectedState projected, bool playerTurn)
+        {
+            var list = new List<(UnitId, string, bool, bool)>();
+            foreach (var id in built.Party)
+                if (RedeployActionDefinition.IsRecalled(projected.State, id))
+                    list.Add((id, built.Label(id), playerTurn && RedeployActionDefinition.CanRedeploy(projected.State, id, Team.Player),
+                        id == redeploying));
+            if (redeploying.IsValid && !list.Any(u => u.Item1 == redeploying && u.Item3)) redeploying = UnitId.None;
+            return list;
         }
 
         private void Disarm()
@@ -485,15 +592,40 @@ namespace ProjectS.Presentation.Battle
             var marks = new Dictionary<GridCoord, TileMark>();
             if (!session.IsPlayerTurn(projected)) return marks;
 
+            if (redeploying.IsValid)
+            {
+                foreach (var c in session.Redeploy.Tiles(projected.State, redeploying)) marks[c] = TileMark.Target;
+                return marks;
+            }
+
             if (armed.IsValid)
             {
                 if (!session.TryGetCard(projected.State, armed, out var action, out var caster)) return marks;
                 var steps = action.Card.Skill.Steps;
                 foreach (var t in chosen.Where(t => t.Kind == TargetKind.Unit))
                     if (snapshot.TryGetUnit(t.Unit, out var u) && u.ProjectedPosition.HasValue) marks[u.ProjectedPosition.Value] = TileMark.Chosen;
+                foreach (var t in chosen.Where(t => t.Kind == TargetKind.Tile)) marks[t.Coord] = TileMark.Chosen;
                 if (chosen.Count >= steps.Count) return marks;
 
                 var step = steps[chosen.Count];
+                if (step.Choice == TargetChoice.HandCard) return marks;
+                // 줄 방향 고르기: 가리키는 칸이 줄 위면 그 줄 전체를 칠한다 (기총 난사)
+                if (step.Range == RangeBasis.SameLineAsStep && chosen.Count > step.FromStep && hovered.HasValue)
+                {
+                    var origin = chosen[step.FromStep].Coord;
+                    var h = hovered.Value;
+                    if (h != origin && (h.X == origin.X || h.Y == origin.Y))
+                    {
+                        for (int y = 0; y < board.Height; y++)
+                        for (int x = 0; x < board.Width; x++)
+                        {
+                            var c = new GridCoord(x, y);
+                            if (LineFixedDamageEffect.OnLine(origin, h, c)) marks[c] = TileMark.Target;
+                        }
+
+                        return marks;
+                    }
+                }
                 var range = action.StepRange(projected, Team.Player, caster, chosen);
                 if (step.Choice == TargetChoice.Path)
                 {
@@ -589,6 +721,8 @@ namespace ProjectS.Presentation.Battle
             hud.SetMoveHint(waypoints.Count > 0);
 
             bool playerTurn = session.IsPlayerTurn(projected) && !session.IsOver;
+            hud.SetTargetHint(playerTurn ? TargetHint(projected) : null);
+            hud.SetRedeploy(RedeployButtons(projected, playerTurn));
             hud.SetEndTurn(playerTurn, playerTurn ? "턴 종료" : "적 턴");
             hud.SetQueue(QueueLines());
 
@@ -634,7 +768,8 @@ namespace ProjectS.Presentation.Battle
                 string description = asset != null ? asset.Description : "";
                 int baseCost = asset != null ? asset.SpCost : cost;
                 cards.Add(new HandCard(id, action.Card.Name, cost, baseCost, damage, caster.IsValid ? built.Label(caster) : "공용", description,
-                    asset != null ? asset.Art : null, playerTurn && ownerAlive && cost <= spAvailable, id == armed));
+                    asset != null ? asset.Art : null, playerTurn && ownerAlive && cost <= spAvailable,
+                    id == armed || chosen.Any(t => t.Kind == TargetKind.Card && t.Card == id)));
                 handOrder.Add(id);
             }
 
@@ -700,7 +835,7 @@ namespace ProjectS.Presentation.Battle
         /// <summary>상태 아이콘 종류: 능력치를 올리는 기간 효과는 공격·방어·이동, 그 밖(약화·중독·재사용 대기 등)은 debuff 칸.</summary>
         private string StatusKind(string statusId)
         {
-            if (session.Manager.Passives.TryGetStatus(statusId, out var shield) && shield is ShieldStatus) return "defense";
+            if (session.Manager.Passives.TryGetStatus(statusId, out var guard) && (guard is ShieldStatus || guard is CounterStatus)) return "defense";
             if (!session.Manager.Passives.TryGetStatus(statusId, out var behavior) || behavior.IsDebuff ||
                 !(behavior is StatModifierStatus m) || m.IsMarker) return "debuff";
             return m.Stat == StatKind.Defense ? "defense" : m.Stat == StatKind.MoveBudget ? "move" : "attack";

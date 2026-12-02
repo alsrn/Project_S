@@ -64,7 +64,8 @@ namespace ProjectS.Presentation
             if (catalog != null && catalog.TryGetStatus(id, out var behavior))
             {
                 if (behavior is StatModifierStatus modifier) return modifier.IsMarker ? "재사용 대기" : modifier.ToString();
-                if (behavior is ShieldStatus shield) return shield.ToString();
+                if (behavior is ShieldStatus || behavior is StunStatus || behavior is CounterStatus || behavior is RecalledStatus)
+                    return behavior.ToString();
             }
             return id;
         }

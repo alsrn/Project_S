@@ -32,6 +32,14 @@ namespace ProjectS.Presentation.Definitions
             [InspectorName("범위 능력치 증감 (대상 단계 = 타일, 범위 크기, 진영, 능력치·곱하기 %·수치, 지속 턴)")] AreaStatModifier,
             [InspectorName("재사용 대기 (지속 턴)")] Cooldown,
             [InspectorName("보호막 (대상, 수치 = 흡수량, 지속 턴)")] Shield,
+            [InspectorName("기절 (대상, 지속 턴)")] Stun,
+            [InspectorName("반격 (대상, 지속 턴)")] Counter,
+            [InspectorName("회수 — 긴급 탈출 (대상 = 아군)")] Recall,
+            [InspectorName("재충전 (마지막 사용 카드 → 패)")] Recharge,
+            [InspectorName("복제 (대상 단계 = 패의 카드)")] CopyCard,
+            [InspectorName("고른 패의 카드 버리기")] DiscardChosen,
+            [InspectorName("패에서 무작위로 버리기 (수치 = 장수)")] DiscardRandom,
+            [InspectorName("줄 고정 피해 (대상 단계 = 기준 타일, 두 번째 단계 = 방향 타일, 진영, 수치 = 피해량)")] LineFixedDamage,
         }
 
         [Serializable]
@@ -118,6 +126,14 @@ namespace ProjectS.Presentation.Definitions
                     EffectKind.AreaFixedDamage => new AreaFixedDamageEffect(targetStep, areaSize, relation, Fixed.FromInt(amount)),
                     EffectKind.AreaStatModifier => new AreaStatusEffect(targetStep, areaSize, relation, Status(), turns),
                     EffectKind.Shield => new GrantShieldEffect(targetStep, new ShieldStatus(statusId, label), Fixed.FromInt(amount), turns),
+                    EffectKind.Stun => new ApplyStatusEffect(targetStep, new StunStatus(statusId), turns),
+                    EffectKind.Counter => new ApplyStatusEffect(targetStep, new CounterStatus(statusId), turns),
+                    EffectKind.Recall => new RecallEffect(targetStep),
+                    EffectKind.Recharge => new RechargeEffect(),
+                    EffectKind.CopyCard => new CopyCardEffect(targetStep),
+                    EffectKind.DiscardChosen => new DiscardChosenEffect(),
+                    EffectKind.DiscardRandom => new DiscardRandomEffect(amount),
+                    EffectKind.LineFixedDamage => new LineFixedDamageEffect(targetStep, secondStep, relation, Fixed.FromInt(amount)),
                     _ => new CooldownEffect(statusId, turns),
                 };
             }

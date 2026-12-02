@@ -30,6 +30,8 @@ namespace ProjectS.Presentation.Battle
             public readonly List<Step> Steps = new List<Step>();
             public readonly HashSet<UnitView> Held = new HashSet<UnitView>();
             public readonly HashSet<UnitView> Moved = new HashSet<UnitView>();
+            /// <summary>이 묶음에서 쓰러진 유닛 — 격자 밖으로 나가는 변화가 사망인지 회수인지 가른다.</summary>
+            public readonly HashSet<UnitId> Defeated = new HashSet<UnitId>();
             public int Index = -1;
             public float Time;
             public bool Done;
@@ -107,6 +109,7 @@ namespace ProjectS.Presentation.Battle
                 });
             }
 
+            foreach (var defeated in bundle.Changes.OfType<UnitDefeatedChanged>().Where(d => d.After)) p.Defeated.Add(defeated.Unit);
             foreach (var change in bundle.Changes) AddStep(p, change, numbers);
 
             // 아군 이동, 그리고 적 턴에 고른 적 하나의 이동: 움직이는 말을 반경 10~13칸으로 따라간다 (CLAUDE.md 카메라 연출 기준)
@@ -164,6 +167,29 @@ namespace ProjectS.Presentation.Battle
                         },
                         Update = t => view.MoveTo(Vector3.Lerp(from, to, t)),
                     });
+                    break;
+                }
+                case UnitPositionChanged recall when recall.From.HasValue && !recall.To.HasValue && !p.Defeated.Contains(recall.Unit):
+                {
+                    // 긴급 탈출 장치: 격자 밖으로 회수 (쓰러진 것이 아님)
+                    var view = board.Unit(recall.Unit);
+                    if (view == null) return;
+                    p.Steps.Add(new Step
+                    {
+                        Duration = 0.4f,
+                        Start = () =>
+                        {
+                            Hold(p, view);
+                            fx.Float(view.Center, "회수", new Color(0.6f, 0.9f, 1f));
+                        },
+                        Update = t => view.SetAlpha(1f - t),
+                    });
+                    break;
+                }
+                case UnitPositionChanged redeploy when !redeploy.From.HasValue && redeploy.To.HasValue:
+                {
+                    var world = BoardView.World(redeploy.To.Value);
+                    p.Steps.Add(new Step { Duration = 0.25f, Start = () => fx.Float(world, "재배치", new Color(0.6f, 0.9f, 1f)) });
                     break;
                 }
                 case UnitHpChanged hp:

@@ -44,6 +44,21 @@ namespace ProjectS.Presentation.Editor
             ["Common_SupportFire"] = "common/Default_SupportingFire",
             ["Common_ExtraSupport"] = "common/Default_AdditionalSupport",
             ["Common_Barrage"] = "common/Default_ArtilleryStrike",
+            ["Common_Reinforce"] = "common/Default_Draw",
+            ["Common_BigOneShot"] = "common/Default_BigOneShot",
+            ["Common_Scope"] = "common/Default_Sight",
+            ["Common_Breeze"] = "common/Default_Breeze",
+            ["Common_EscapeTool"] = "common/Default_EscapeTool",
+            ["Common_Recharge"] = "common/Default_Recharge",
+            ["Common_StickyBomb"] = "common/Default_StickyBall",
+            ["Common_Copy"] = "common/Default_Copy",
+            ["Common_Stimulant"] = "common/Default_Stimpack",
+            ["Common_Freeze"] = "common/Default_Freeze",
+            ["Common_ChangeStrategy"] = "common/Default_ChangingStrategy",
+            ["Common_Strafe"] = "common/Default_BlindlyFire",
+            ["Common_RapidFire"] = "common/Default_RaapidFire",
+            ["Common_Snipe"] = "common/Default_Snipe",
+            ["Common_Counter"] = "common/Default_Counter",
         };
 
         /// <summary>화면 그림 모음의 칸 → 그림 (Assets/Art/UI 아래).</summary>
@@ -156,6 +171,7 @@ namespace ProjectS.Presentation.Editor
             }
 
             foreach (var (field, path) in Skin) changed += Set(skin, field, $"{Art}/UI/{path}", overwrite);
+            changed += SetFont(skin, $"{Art}/UI/Fonts/SUIT-Bold.otf", overwrite);
 
             var catalog = Load<GameCatalogAsset>($"{Data}/GameCatalog.asset");
             if (catalog != null)
@@ -237,6 +253,25 @@ namespace ProjectS.Presentation.Editor
         }
 
         /// <summary>그림 칸 하나를 채운다. 그림 파일이 없으면 건너뛴다. 채웠으면 1.</summary>
+        /// <summary>게임 글꼴 칸 (UI 스킨의 font).</summary>
+        private static int SetFont(UiSkinAsset skin, string path, bool overwrite)
+        {
+            var so = new SerializedObject(skin);
+            var p = so.FindProperty("font");
+            if (p == null || (!overwrite && p.objectReferenceValue != null)) return 0;
+            var font = AssetDatabase.LoadAssetAtPath<Font>(path);
+            if (font == null)
+            {
+                Debug.LogWarning($"[아트 연결] 글꼴이 없습니다: {path}");
+                return 0;
+            }
+
+            p.objectReferenceValue = font;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(skin);
+            return 1;
+        }
+
         private static int Set(Object target, string field, string spritePath, bool overwrite)
         {
             var so = new SerializedObject(target);

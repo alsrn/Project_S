@@ -259,6 +259,44 @@ namespace ProjectS.Core.Rules
         public override string ToString() => $"{Card} {From} → {To}";
     }
 
+    /// <summary>카드의 정의·주인 이전 값 → 새 값 (복제: 복제 카드가 고른 카드로 바뀐다).</summary>
+    public sealed class CardRedefined : StateChange
+    {
+        public CardId Card { get; }
+        public string DefinitionBefore { get; }
+        public UnitId OwnerBefore { get; }
+        public string DefinitionAfter { get; }
+        public UnitId OwnerAfter { get; }
+
+        public CardRedefined(CardId card, string definitionBefore, UnitId ownerBefore, string definitionAfter, UnitId ownerAfter)
+        {
+            Card = card;
+            DefinitionBefore = definitionBefore;
+            OwnerBefore = ownerBefore;
+            DefinitionAfter = definitionAfter;
+            OwnerAfter = ownerAfter;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => CardSystem.WriteRedefine(state, this, out mismatch);
+        public override string ToString() => $"{Card} {DefinitionBefore}({OwnerBefore}) → {DefinitionAfter}({OwnerAfter})";
+    }
+
+    /// <summary>'마지막으로 사용한 카드' 이전 값 → 새 값 (재충전).</summary>
+    public sealed class LastUsedCardChanged : StateChange
+    {
+        public CardId Before { get; }
+        public CardId After { get; }
+
+        public LastUsedCardChanged(CardId before, CardId after)
+        {
+            Before = before;
+            After = after;
+        }
+
+        internal override bool Write(BattleState state, out string mismatch) => CardSystem.WriteLastUsed(state, this, out mismatch);
+        public override string ToString() => $"마지막 사용 카드 {Before} → {After}";
+    }
+
     /// <summary>자원의 현재량·예약량 변화량. 예약분 소모는 현재 −n, 예약 −n 이다.</summary>
     public sealed class ResourceChanged : StateChange
     {

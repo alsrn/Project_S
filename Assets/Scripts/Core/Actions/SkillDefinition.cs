@@ -17,6 +17,8 @@ namespace ProjectS.Core.Actions
         Tile,
         /// <summary>앞 단계 유닛의 이동 경로 — 출발 칸을 뺀 타일들. 항상 마지막 단계다 (8.1 확정 경로).</summary>
         Path,
+        /// <summary>패의 카드 한 장 (쓰는 카드 자신과 앞 단계에서 고른 카드는 안 된다). 거리 조건 없음.</summary>
+        HandCard,
     }
 
     /// <summary>유닛 대상의 진영 조건. 사용하는 쪽 진영 기준이다.</summary>
@@ -39,6 +41,8 @@ namespace ProjectS.Core.Actions
         CasterAttackArea,
         /// <summary>앞 단계에서 고른 유닛의 위치에서 상하좌우 거리 Distance 이내</summary>
         FromStepUnit,
+        /// <summary>앞 단계에서 고른 타일과 같은 가로줄 또는 세로줄 (그 칸 자신은 빼고). 기총 난사의 방향 고르기</summary>
+        SameLineAsStep,
     }
 
     /// <summary>
@@ -59,14 +63,15 @@ namespace ProjectS.Core.Actions
             if (distance < 0) throw new ArgumentOutOfRangeException(nameof(distance));
             Choice = choice;
             Relation = relation;
-            // 경로 단계의 거리는 '앞 단계 유닛에서 최대 길이'뿐이다 — 다른 거리 조건은 쓰지 않는다
-            Range = choice == TargetChoice.Path ? RangeBasis.FromStepUnit : range;
+            // 경로 단계의 거리는 '앞 단계 유닛에서 최대 길이'뿐이다 — 다른 거리 조건은 쓰지 않는다. 패의 카드는 거리 조건이 없다.
+            Range = choice == TargetChoice.Path ? RangeBasis.FromStepUnit : choice == TargetChoice.HandCard ? RangeBasis.None : range;
             Distance = distance;
             FromStep = fromStep;
         }
 
         public bool PicksUnit => Choice == TargetChoice.Unit || Choice == TargetChoice.UnitOrMapObject;
         public bool PicksMapObject => Choice == TargetChoice.MapObject || Choice == TargetChoice.UnitOrMapObject;
+        public bool PicksCard => Choice == TargetChoice.HandCard;
 
         /// <summary>적 유닛 하나를 시전자 공격 범위에서 — 기본 공격 카드의 대상.</summary>
         public static TargetStep EnemyOrWallInAttackArea() =>
@@ -100,6 +105,9 @@ namespace ProjectS.Core.Actions
                 bool needsFrom = step.Choice == TargetChoice.Path || step.Range == RangeBasis.FromStepUnit;
                 if (needsFrom && (step.FromStep < 0 || step.FromStep >= i || Steps[step.FromStep].Choice != TargetChoice.Unit))
                     throw new ArgumentException($"단계 {i}: 기준 단계는 앞선 유닛 단계여야 합니다 (지금 {step.FromStep})");
+                if (step.Range == RangeBasis.SameLineAsStep &&
+                    (step.FromStep < 0 || step.FromStep >= i || Steps[step.FromStep].Choice != TargetChoice.Tile))
+                    throw new ArgumentException($"단계 {i}: 같은 줄 기준 단계는 앞선 타일 단계여야 합니다 (지금 {step.FromStep})");
             }
 
             foreach (var effect in Effects)
@@ -148,9 +156,13 @@ namespace ProjectS.Core.Actions
         public BattleRules Rules { get; }
         public PassiveCatalog Passives { get; }
 
+        /// <summary>쓰는 카드 (카드 행동일 때). 적 기술이면 None.</summary>
+        public CardId Card { get; }
+
         internal SkillUse(UnitId caster, Team team, IReadOnlyList<IReadOnlyList<TargetRef>> targets, BattleRules rules,
-            PassiveCatalog passives)
+            PassiveCatalog passives, CardId card = default)
         {
+            Card = card;
             Caster = caster;
             Team = team;
             Targets = targets;
@@ -161,6 +173,9 @@ namespace ProjectS.Core.Actions
         public TargetRef Single(int step) => Targets[step][0];
 
         public IReadOnlyList<GridCoord> Path(int step) => Targets[step].Select(t => t.Coord).ToList();
+
+        /// <summary>패의 카드 단계에서 고른 카드 전부 (단계 순서대로).</summary>
+        public IEnumerable<CardId> ChosenCards => Targets.SelectMany(t => t).Where(t => t.Kind == TargetKind.Card).Select(t => t.Card);
     }
 
     /// <summary>
@@ -225,6 +240,14 @@ namespace ProjectS.Core.Actions
             GridCoord position;
             switch (target.Kind)
             {
+                case TargetKind.Card when step.Choice == TargetChoice.HandCard:
+                {
+                    if (target.Card == use.Card) return "쓰는 카드 자신은 고를 수 없습니다";
+                    if (!state.Cards.TryGetZone(target.Card, out var zone) || zone != CardZone.Hand) return "패에 있는 카드만 고를 수 있습니다";
+                    for (int j = 0; j < i; j++)
+                        if (use.Targets[j].Any(t => t.Kind == TargetKind.Card && t.Card == target.Card)) return "이미 고른 카드입니다";
+                    return null;
+                }
                 case TargetKind.Unit when step.PicksUnit:
                 {
                     string problem = CheckUnit(context, step, use, target.Unit, out position);
@@ -290,6 +313,13 @@ namespace ProjectS.Core.Actions
                         ? null
                         : $"{target} 가 공격 범위({size}×{size}) 밖에 있습니다";
                 }
+                case RangeBasis.SameLineAsStep:
+                {
+                    var origin = use.Targets[step.FromStep][0].Coord;
+                    return position != origin && (position.X == origin.X || position.Y == origin.Y)
+                        ? null
+                        : $"{target} 는 {origin} 과 같은 가로줄·세로줄이 아닙니다";
+                }
                 case RangeBasis.FromStepUnit:
                 {
                     var from = use.Targets[step.FromStep][0].Unit;
@@ -319,6 +349,15 @@ namespace ProjectS.Core.Actions
                 if (!use.Caster.IsValid || !state.Grid.TryGetPosition(use.Caster, out center)) return tiles;
                 size = TargetEvaluator.AttackAreaSize(state, use.Passives, use.Rules.Numbers, use.Team, use.Caster);
             }
+            else if (step.Range == RangeBasis.SameLineAsStep)
+            {
+                if (step.FromStep >= use.Targets.Count) return tiles;
+                var origin = use.Targets[step.FromStep][0].Coord;
+                for (int y = 0; y < state.Grid.Height; y++)
+                for (int x = 0; x < state.Grid.Width; x++)
+                    if ((x == origin.X) != (y == origin.Y)) tiles.Add(new GridCoord(x, y));
+                return tiles;
+            }
             else if (step.Range == RangeBasis.FromStepUnit || step.Choice == TargetChoice.Path)
             {
                 if (step.FromStep >= use.Targets.Count ||
@@ -345,6 +384,7 @@ namespace ProjectS.Core.Actions
             TargetChoice.MapObject => "벽",
             TargetChoice.UnitOrMapObject => "유닛이나 벽",
             TargetChoice.Tile => "타일",
+            TargetChoice.HandCard => "패의 카드",
             _ => "경로",
         };
     }

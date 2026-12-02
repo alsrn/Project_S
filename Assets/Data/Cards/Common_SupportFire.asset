@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.CardDefinitionAsset
   definitionId: common-support-fire
   displayName: "\uC9C0\uC6D0 \uC0AC\uACA9"
-  spCost: 2
+  spCost: 1
   damageCoefficientPercent: 100
   targetSteps:
   - choice: 0

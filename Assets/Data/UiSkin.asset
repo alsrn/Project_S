@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4e622d8ba4f61fd47b0f66738deccd72, type: 3}
   m_Name: UiSkin
   m_EditorClassIdentifier: ProjectS.Presentation::ProjectS.Presentation.Definitions.UiSkinAsset
+  font: {fileID: 12800000, guid: ac4d1f58a8ece604e9d83296489262f5, type: 3}
   battleStagePanel: {fileID: 21300000, guid: b7db12e527c1b6e48b7f8c7e8774340d, type: 3}
   battleTurnPanel: {fileID: 21300000, guid: e7f1376f86b469d4e8d6adcbeb3f95b0, type: 3}
   battleUnitPanel: {fileID: 21300000, guid: 0be1744a81ba59b4b862bb7535b0d72b, type: 3}

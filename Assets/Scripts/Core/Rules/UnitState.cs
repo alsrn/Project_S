@@ -85,6 +85,15 @@ namespace ProjectS.Core.Rules
             return amount;
         }
 
+        /// <summary>카드·기술을 쓸 수 없는 상태(기절)인지.</summary>
+        public static bool IsActionBlocked(BattleState state, PassiveCatalog passives, UnitId unit)
+        {
+            if (passives == null || !state.Units.TryGet(unit, out var u)) return false;
+            foreach (var s in u.Statuses)
+                if (passives.TryGetStatus(s.StatusId, out var b) && b.BlocksActions) return true;
+            return false;
+        }
+
         /// <summary>보호막 남은 양의 합 (표시용).</summary>
         public static Fixed ShieldTotal(UnitRecord unit, PassiveCatalog passives)
         {

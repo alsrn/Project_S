@@ -38,6 +38,7 @@ namespace ProjectS.Presentation
 
         private void Start()
         {
+            if (catalog != null && catalog.UiSkin != null) UiKit.UseFont(catalog.UiSkin.font);
             ErrorOverlay.Create();
             if (catalog == null || catalog.Stages.Count == 0)
             {

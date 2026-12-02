@@ -54,13 +54,15 @@ namespace ProjectS.Core.Actions
         public static SkillUse Use(SkillDefinition skill, ActionArgs args, BattleRules rules, PassiveCatalog passives,
             bool allowPartial) =>
             SkillTargeting.Split(skill, args.Targets, allowPartial) is { } split
-                ? new SkillUse(args.Actor, args.Team, split, rules, passives)
+                ? new SkillUse(args.Actor, args.Team, split, rules, passives, args.Card)
                 : null;
 
         public static Judgement Judge(JudgeContext context, SkillDefinition skill, ActionArgs args, BattleRules rules,
             PassiveCatalog passives, bool allowPartial = false)
         {
             if (skill.NeedsCaster && !args.Actor.IsValid) return Judgement.Fail("시전자가 필요한 스킬입니다");
+            if (args.Actor.IsValid && UnitState.IsActionBlocked(context.State, passives, args.Actor))
+                return Judgement.Fail("기절 상태라 행동할 수 없습니다");
 
             var use = Use(skill, args, rules, passives, allowPartial);
             if (use == null) return Judgement.Fail($"대상이 맞지 않습니다 (필요: {skill.Steps.Count}단계)");

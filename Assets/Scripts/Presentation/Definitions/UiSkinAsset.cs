@@ -11,6 +11,9 @@ namespace ProjectS.Presentation.Definitions
     [CreateAssetMenu(menuName = "Project S/화면 그림 모음", fileName = "UiSkin")]
     public sealed class UiSkinAsset : ScriptableObject
     {
+        [Header("글꼴")]
+        [Tooltip("게임 글꼴 (Assets/Art/UI/Fonts/SUIT-Bold.otf). 비우면 OS 글꼴")] public Font font;
+
         [Header("전투")]
         [Tooltip("왼쪽 위 스테이지·임무 패널 (left_up)")] public Sprite battleStagePanel;
         [Tooltip("위쪽 가운데 턴 표시 패널 (turn)")] public Sprite battleTurnPanel;

@@ -82,13 +82,13 @@ namespace ProjectS.Core.Actions
         public override string ToString() => $"회복 {Basis} {Value} → {Describe}";
     }
 
-    /// <summary>기간 있는 능력치 증감을 건다. 같은 출처가 다시 걸면 남은 턴을 새로 채운다 (덮어쓰기).</summary>
+    /// <summary>기간 있는 상태이상(능력치 증감·기절·반격)을 건다. 같은 출처가 다시 걸면 남은 턴을 새로 채운다 (덮어쓰기).</summary>
     public sealed class ApplyStatusEffect : UnitTargetEffect, IStatusSource
     {
-        public StatModifierStatus Status { get; }
+        public StatusBehavior Status { get; }
         public int Turns { get; }
 
-        public ApplyStatusEffect(int target, StatModifierStatus status, int turns) : base(target)
+        public ApplyStatusEffect(int target, StatusBehavior status, int turns) : base(target)
         {
             Status = status;
             Turns = turns;

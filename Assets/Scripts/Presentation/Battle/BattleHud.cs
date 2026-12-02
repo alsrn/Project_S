@@ -113,6 +113,10 @@ namespace ProjectS.Presentation.Battle
         private RectTransform spIcons;
         private readonly List<Image> spSlots = new List<Image>();
         private RectTransform moveHint;
+        private RectTransform targetHint;
+        private Text targetHintText;
+        private RectTransform redeployRow;
+        private string redeploySignature;
         private Image menuPanel;
         private Text toastText;
         private float toastTime;
@@ -213,6 +217,17 @@ namespace ProjectS.Presentation.Battle
             hintText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(80, 0), new Vector2(-10, 0));
             moveHint.gameObject.SetActive(false);
 
+            // 대상 고르기 안내 (패의 카드를 고르는 카드, 방향을 고르는 카드, 재배치)
+            targetHint = UiKit.Rect("TargetHint", root).PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 236), new Vector2(620, 44));
+            UiKit.Panel("Back", targetHint, UiKit.PanelColor).rectTransform.Fill();
+            targetHintText = UiKit.Label(targetHint, "", 19, TextAnchor.MiddleCenter);
+            targetHintText.rectTransform.Fill();
+            targetHint.gameObject.SetActive(false);
+
+            // 턴 종료 위: 회수한 아군 재배치 버튼 (긴급 탈출 장치)
+            redeployRow = UiKit.Rect("Redeploy", root);
+            UiKit.At(redeployRow, 1632, 700, 227, 200);
+
             toastText = UiKit.Label(root, "", 22, TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.6f));
             toastText.rectTransform.PlaceAt(new Vector2(0.5f, 0), new Vector2(0, 290), new Vector2(1000, 40));
 
@@ -293,6 +308,34 @@ namespace ProjectS.Presentation.Battle
         }
 
         public void SetMoveHint(bool shown) => moveHint.gameObject.SetActive(shown);
+
+        /// <summary>대상 고르기 안내. null 이면 숨긴다.</summary>
+        public void SetTargetHint(string text)
+        {
+            targetHint.gameObject.SetActive(!string.IsNullOrEmpty(text));
+            if (!string.IsNullOrEmpty(text)) targetHintText.text = text;
+        }
+
+        /// <summary>재배치 버튼을 누르면 그 유닛.</summary>
+        public event Action<UnitId> RedeployClicked;
+
+        /// <summary>회수한 아군마다 재배치 버튼 (아래에서 위로). ready 가 아니면 '다음 턴' 표시로 누를 수 없다.</summary>
+        public void SetRedeploy(IReadOnlyList<(UnitId id, string name, bool ready, bool armed)> units)
+        {
+            string signature = string.Join(",", units);
+            if (signature == redeploySignature) return;
+            redeploySignature = signature;
+            foreach (Transform child in redeployRow) Destroy(child.gameObject);
+            for (int i = 0; i < units.Count; i++)
+            {
+                var (id, name, ready, armed) = units[i];
+                string text = armed ? $"{name} 배치 중 (취소)" : ready ? $"{name} 재배치" : $"{name} (다음 턴 배치)";
+                var button = UiKit.Button(redeployRow, text, () => RedeployClicked?.Invoke(id), 18);
+                UiKit.At((RectTransform)button.transform, 0, 200 - 48 * (i + 1), 227, 42);
+                button.interactable = ready;
+                if (armed) button.image.color = UiKit.AccentColor;
+            }
+        }
 
         // ---------------- 값 넣기 ----------------
 

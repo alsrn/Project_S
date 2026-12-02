@@ -48,10 +48,11 @@ namespace ProjectS.Presentation.Editor
             public EffectRow[] Effects = new EffectRow[0];
         }
 
-        // TargetChoice: Unit 0, MapObject 1, UnitOrMapObject 2, Tile 3, Path 4
-        // TeamRelation: Enemy 0, Ally 1, Self 2, Any 3 / RangeBasis: None 0, CasterAttackArea 1, FromStepUnit 2
+        // TargetChoice: Unit 0, MapObject 1, UnitOrMapObject 2, Tile 3, Path 4, HandCard 5
+        // TeamRelation: Enemy 0, Ally 1, Self 2, Any 3 / RangeBasis: None 0, CasterAttackArea 1, FromStepUnit 2, SameLineAsStep 3
         // EffectKind: CoefficientDamage 0, FixedDamage 1, DrawCards 2, MoveAlongPath 3, Teleport 4, Heal 5, StatModifier 6,
-        //   Cleanse 7, RestoreSp 8, GrantMove 9, AreaFixedDamage 10, AreaStatModifier 11, Cooldown 12, Shield 13
+        //   Cleanse 7, RestoreSp 8, GrantMove 9, AreaFixedDamage 10, AreaStatModifier 11, Cooldown 12, Shield 13,
+        //   Stun 14, Counter 15, Recall 16, Recharge 17, CopyCard 18, DiscardChosen 19, DiscardRandom 20, LineFixedDamage 21
         // StatKind: Damage 0, Heal 1, CardCost 2, Range 3, MoveBudget 4, Attack 5, Defense 6, DamageTaken 7
         // StatRole: Own 0, DamageDealt 1 (방어 전), DamageTaken 2 (방어 후)
         // HealBasis: Fixed 0, MaxHpPercent 1, CurrentHpPercent 2 / 대상 단계 −1 = 시전자 자신
@@ -65,6 +66,13 @@ namespace ProjectS.Presentation.Editor
         private static EffectRow Stat(int target, int stat, int add, int turns, int multiply = 100, int role = 0, string label = "") =>
             new EffectRow { Kind = 6, TargetStep = target, Stat = stat, Amount = add, MultiplyPercent = multiply, Turns = turns, Role = role,
                 Label = label };
+
+        // 공용 카드는 시전자가 없어 거리 조건 없이 고른다
+        private static StepRow AnyEnemy => new StepRow { Choice = 0, Relation = 0, Range = 0 };
+        private static StepRow AnyAlly => new StepRow { Choice = 0, Relation = 1, Range = 0 };
+        private static StepRow HandCard => new StepRow { Choice = 5, Relation = 3, Range = 0 };
+
+        private static EffectRow FixedHit(int target, int amount) => new EffectRow { Kind = 1, TargetStep = target, Amount = amount };
 
         private static EffectRow Shield(int target, int amount, int turns) =>
             new EffectRow { Kind = 13, TargetStep = target, Amount = amount, Turns = turns };
@@ -113,7 +121,7 @@ namespace ProjectS.Presentation.Editor
             // 공용
             new CardRow { File = "Common_SpRestore", Id = "common-sp-restore", Name = "SP 회복", Cost = 0,
                 Description = "SP 1 회복", Effects = new[] { new EffectRow { Kind = 8, Amount = 1 } } },
-            new CardRow { File = "Common_SupportFire", Id = "common-support-fire", Name = "지원 사격", Cost = 2,
+            new CardRow { File = "Common_SupportFire", Id = "common-support-fire", Name = "지원 사격", Cost = 1,
                 Description = "사거리 제한 없이 고정 피해 20",
                 Steps = new[] { new StepRow { Choice = 0, Relation = 0, Range = 0 } },
                 Effects = new[] { new EffectRow { Kind = 1, Amount = 20, TargetStep = 0 } } },
@@ -130,6 +138,49 @@ namespace ProjectS.Presentation.Editor
                     new EffectRow { Kind = 10, TargetStep = 0, AreaSize = 3, Relation = 1, Amount = 50 },
                     new EffectRow { Kind = 11, TargetStep = 0, AreaSize = 3, Relation = 1, Stat = 6, MultiplyPercent = 50, Turns = 1 },
                 } },
+            // 공용 (2026-12-03 추가). 지속 턴은 건 쪽 턴 시작 기준 — 공용 카드는 플레이어 턴 시작에 준다
+            new CardRow { File = "Common_Reinforce", Id = "common-reinforce", Name = "증원", Cost = 2,
+                Description = "아군 하나 HP 200 회복", Steps = new[] { AnyAlly }, Effects = new[] { Heal(0, 0, 200) } },
+            new CardRow { File = "Common_BigOneShot", Id = "common-big-one-shot", Name = "큰 거 한 방", Cost = 4,
+                Description = "패의 카드 3장을 골라 버린 뒤 적 하나에게 고정 피해 100",
+                Steps = new[] { HandCard, HandCard, HandCard, AnyEnemy },
+                Effects = new[] { new EffectRow { Kind = 19 }, FixedHit(3, 100) } },
+            new CardRow { File = "Common_Scope", Id = "common-scope", Name = "조준경", Cost = 2,
+                Description = "아군 하나 사거리 +2 (1턴)", Steps = new[] { AnyAlly }, Effects = new[] { Stat(0, 3, 2, 1) } },
+            new CardRow { File = "Common_Breeze", Id = "common-breeze", Name = "산들바람", Cost = 3,
+                Description = "아군 하나 이동력 +1 (이번 턴과 다음 턴)", Steps = new[] { AnyAlly },
+                Effects = new[] { new EffectRow { Kind = 9, TargetStep = 0, Amount = 1 }, Stat(0, 4, 1, 1) } },
+            new CardRow { File = "Common_EscapeTool", Id = "common-escape-tool", Name = "긴급 탈출 장치", Cost = 10,
+                Description = "아군 하나를 회수. 다음 아군 턴부터 배치 칸에 최대 HP 의 절반으로 다시 배치",
+                Steps = new[] { AnyAlly }, Effects = new[] { new EffectRow { Kind = 16, TargetStep = 0 } } },
+            new CardRow { File = "Common_Recharge", Id = "common-recharge", Name = "재충전", Cost = 4,
+                Description = "방금 사용한 카드를 다시 패로 (정조준 불가)", Effects = new[] { new EffectRow { Kind = 17 } } },
+            new CardRow { File = "Common_StickyBomb", Id = "common-sticky-bomb", Name = "끈적이 투하", Cost = 4,
+                Description = "적 하나 이동력 −10 (2턴)", Steps = new[] { AnyEnemy }, Effects = new[] { Stat(0, 4, -10, 2) } },
+            new CardRow { File = "Common_Copy", Id = "common-copy", Name = "복제", Cost = 5, Tags = new[] { "no-copy" },
+                Description = "패의 카드 하나를 골라 이 카드가 그 카드로 바뀐다 (정조준·복제 불가)",
+                Steps = new[] { HandCard }, Effects = new[] { new EffectRow { Kind = 18, TargetStep = 0 } } },
+            new CardRow { File = "Common_Stimulant", Id = "common-stimulant", Name = "각성제 투여", Cost = 3,
+                Description = "아군 하나 공격력 ×1.5, 방어력 ×0.75 (1턴)", Steps = new[] { AnyAlly },
+                Effects = new[] { Stat(0, 5, 0, 1, multiply: 150), Stat(0, 6, 0, 1, multiply: 75) } },
+            new CardRow { File = "Common_Freeze", Id = "common-freeze", Name = "급속 빙결", Cost = 3,
+                Description = "적 하나 기절 (1턴): 이동·공격 불가", Steps = new[] { AnyEnemy },
+                Effects = new[] { new EffectRow { Kind = 14, TargetStep = 0, Turns = 1 } } },
+            new CardRow { File = "Common_ChangeStrategy", Id = "common-change-strategy", Name = "전략 변경", Cost = 5,
+                Description = "패에서 무작위 3장을 버리고 5장 뽑기",
+                Effects = new[] { new EffectRow { Kind = 20, Amount = 3 }, new EffectRow { Kind = 2, Amount = 5 } } },
+            new CardRow { File = "Common_Strafe", Id = "common-strafe", Name = "기총 난사", Cost = 4,
+                Description = "칸 하나를 고르고 방향 칸으로 가로줄·세로줄을 정해, 그 줄의 모든 적과 벽에 고정 피해 50",
+                Steps = new[] { new StepRow { Choice = 3, Relation = 3, Range = 0 }, new StepRow { Choice = 3, Relation = 3, Range = 3, FromStep = 0 } },
+                Effects = new[] { new EffectRow { Kind = 21, TargetStep = 0, SecondStep = 1, Relation = 0, Amount = 50 } } },
+            new CardRow { File = "Common_RapidFire", Id = "common-rapid-fire", Name = "속사", Cost = 3,
+                Description = "적 하나에게 고정 피해 30 × 3번", Steps = new[] { AnyEnemy },
+                Effects = new[] { FixedHit(0, 30), FixedHit(0, 30), FixedHit(0, 30) } },
+            new CardRow { File = "Common_Snipe", Id = "common-snipe", Name = "저격", Cost = 4,
+                Description = "적 하나에게 고정 피해 120", Steps = new[] { AnyEnemy }, Effects = new[] { FixedHit(0, 120) } },
+            new CardRow { File = "Common_Counter", Id = "common-counter", Name = "반격", Cost = 5,
+                Description = "아군 하나 방어력 +10, 반격 (1턴): 공격한 적에게 (적 공격력 − 적 방어력) 피해", Steps = new[] { AnyAlly },
+                Effects = new[] { Stat(0, 6, 10, 1), new EffectRow { Kind = 15, TargetStep = 0, Turns = 1 } } },
             // 랩터 (적 기술 — 목록 순서가 우선순위)
             new CardRow { File = "Raptor_Charge", Id = "raptor-charge", Name = "돌진", Cost = 0,
                 Description = "자신 방어력 +10 (1턴) 후 공격력 ×2 피해. 2턴에 한 번",
@@ -154,7 +205,13 @@ namespace ProjectS.Presentation.Editor
                 Color = new Color(0.85f, 0.55f, 0.25f), Cards = new[] { "Raptor_Charge", "Raptor_Strike" } },
         };
 
-        private static readonly string[] CommonCards = { "Common_SpRestore", "Common_SupportFire", "Common_ExtraSupport", "Common_Barrage" };
+        private static readonly string[] CommonCards =
+        {
+            "Common_SpRestore", "Common_SupportFire", "Common_ExtraSupport", "Common_Barrage", "Common_Reinforce", "Common_BigOneShot",
+            "Common_Scope", "Common_Breeze", "Common_EscapeTool", "Common_Recharge", "Common_StickyBomb", "Common_Copy",
+            "Common_Stimulant", "Common_Freeze", "Common_ChangeStrategy", "Common_Strafe", "Common_RapidFire", "Common_Snipe",
+            "Common_Counter",
+        };
 
         [MenuItem("Project S/데이터/1스테이지 데이터 만들기 (없는 것만)")]
         private static void CreateMissing() => Generate(false);

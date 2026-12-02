@@ -20,6 +20,15 @@ namespace ProjectS.Presentation.Ui
 
         private static Font font;
 
+        /// <summary>
+        /// 게임 글꼴을 정한다 (UI 스킨의 SUIT Bold — 프로젝트에 넣어 둔 파일이라 설치 여부와 상관없다).
+        /// 화면을 만들기 전에 부른다. null 이면 OS 글꼴(SUIT → 맑은 고딕 …)을 쓴다.
+        /// </summary>
+        public static void UseFont(Font gameFont)
+        {
+            if (gameFont != null) font = gameFont;
+        }
+
         public static Font Font
         {
             get
@@ -28,7 +37,7 @@ namespace ProjectS.Presentation.Ui
                 try
                 {
                     font = Font.CreateDynamicFontFromOSFont(
-                        new[] { "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans CJK KR", "NanumGothic", "Arial" }, 18);
+                        new[] { "SUIT Bold", "SUIT", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans CJK KR", "NanumGothic", "Arial" }, 18);
                 }
                 catch (Exception)
                 {

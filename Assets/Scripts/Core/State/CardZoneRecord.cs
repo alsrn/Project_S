@@ -40,6 +40,9 @@ namespace ProjectS.Core.State
         private readonly List<CardId> discard;
         private int lastIssuedId;
 
+        /// <summary>마지막으로 사용이 확정된 카드 (재충전이 다시 가져온다). 없으면 None.</summary>
+        public CardId LastUsed { get; internal set; }
+
         internal CardZoneRecord()
         {
             cards = new Dictionary<CardId, CardRecord>();
@@ -57,6 +60,7 @@ namespace ProjectS.Core.State
             reserved = new List<CardId>(source.reserved);
             discard = new List<CardId>(source.discard);
             lastIssuedId = source.lastIssuedId;
+            LastUsed = source.LastUsed;
         }
 
         internal CardZoneRecord Clone() => new CardZoneRecord(this);
@@ -98,7 +102,11 @@ namespace ProjectS.Core.State
             hand.Clear();
             reserved.Clear();
             discard.Clear();
+            LastUsed = CardId.None;
         }
+
+        /// <summary>카드의 정의·주인을 바꾼다 (복제). 구역은 그대로.</summary>
+        internal void Replace(CardRecord card) => cards[card.Id] = card;
 
         internal void Add(CardRecord card, CardZone zone)
         {

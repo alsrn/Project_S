@@ -22,9 +22,33 @@ namespace ProjectS.Core.Passives
                 (p, owner) => p.AfterDamageDealt(ctx, owner, damage));
         }
 
-        public static void AfterDamageTaken(RuleContext ctx, DamageEvent damage) =>
+        /// <summary>피해를 받은 유닛의 패시브, 그다음 그 유닛의 상태이상(반격 등).</summary>
+        public static void AfterDamageTaken(RuleContext ctx, DamageEvent damage)
+        {
             Invoke(ctx, "피해를 받은 후", new[] { damage.Target }, false,
                 (p, owner) => p.AfterDamageTaken(ctx, owner, damage));
+            StatusDamageTaken(ctx, damage);
+        }
+
+        private static void StatusDamageTaken(RuleContext ctx, DamageEvent damage)
+        {
+            if (ctx.Passives.IsEmpty || !ctx.State.Units.TryGet(damage.Target, out var unit) || unit.IsDefeated) return;
+            if (!ctx.TryEnterReaction("피해를 받은 후 (상태이상)")) return;
+
+            try
+            {
+                foreach (var status in unit.Statuses.ToList())
+                {
+                    if (unit.IsDefeated) break;
+                    if (ctx.Passives.TryGetStatus(status.StatusId, out var behavior))
+                        behavior.AfterDamageTaken(ctx, unit.Id, status, damage);
+                }
+            }
+            finally
+            {
+                ctx.ExitReaction();
+            }
+        }
 
         /// <summary>사망한 유닛 자신("사망 시 폭발")과 다른 유닛 모두가 받는다.</summary>
         public static void OnDefeated(RuleContext ctx, UnitId defeated, UnitId cause) =>

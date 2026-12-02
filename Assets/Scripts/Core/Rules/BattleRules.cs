@@ -80,12 +80,42 @@ namespace ProjectS.Core.Rules
 
         public TurnRules Turn { get; }
 
-        public BattleRules(NumberRules numbers, MovementRules movement, CardCancelDestination cardCancel, TurnRules turn = null)
+        /// <summary>카드 정의 ID → 태그. 카드를 대상으로 하는 효과(복제·재충전)가 '안 되는 카드'를 알아볼 때 쓴다.</summary>
+        public CardBook Cards { get; }
+
+        public BattleRules(NumberRules numbers, MovementRules movement, CardCancelDestination cardCancel, TurnRules turn = null,
+            CardBook cards = null)
         {
+            Cards = cards ?? CardBook.Empty;
             Numbers = numbers ?? throw new ArgumentNullException(nameof(numbers));
             Movement = movement ?? throw new ArgumentNullException(nameof(movement));
             CardCancel = cardCancel;
             Turn = turn ?? TurnRules.Default;
         }
+    }
+
+    /// <summary>
+    /// 카드 정의의 태그 모음 (규칙 설정값, 바뀌지 않는다). 태그 [임시]:
+    /// no-copy = 복제로 베낄 수 없음 (복제 카드 자신, 카노의 정조준), no-recharge = 재충전으로 다시 가져올 수 없음 (카노의 정조준).
+    /// </summary>
+    public sealed class CardBook
+    {
+        public const string NoCopy = "no-copy";
+        public const string NoRecharge = "no-recharge";
+
+        public static readonly CardBook Empty = new CardBook(null);
+
+        private readonly System.Collections.Generic.Dictionary<string, string[]> tags =
+            new System.Collections.Generic.Dictionary<string, string[]>();
+
+        public CardBook(System.Collections.Generic.IEnumerable<(string definitionId, System.Collections.Generic.IEnumerable<string> tags)> cards)
+        {
+            if (cards == null) return;
+            foreach (var (id, list) in cards)
+                tags[id] = list == null ? Array.Empty<string>() : System.Linq.Enumerable.ToArray(list);
+        }
+
+        public bool HasTag(string definitionId, string tag) =>
+            definitionId != null && tags.TryGetValue(definitionId, out var list) && Array.IndexOf(list, tag) >= 0;
     }
 }

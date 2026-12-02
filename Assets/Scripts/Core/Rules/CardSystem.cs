@@ -34,8 +34,47 @@ namespace ProjectS.Core.Rules
 
         // ---------------- 문 1 ----------------
 
-        public static void ConsumeReserved(RuleContext ctx, CardId card) =>
-            ctx.Emit(new CardMoved(card, CardZone.Reserved, CardZone.Discard));
+        /// <summary>
+        /// 사용 확정: 예약 구역 → 버린 카드, 그리고 '마지막으로 사용한 카드'로 적는다 (재충전).
+        /// 효과가 이미 카드를 다른 곳으로 옮겼으면(복제는 패로 돌아간다) 옮기지 않는다.
+        /// </summary>
+        public static void ConsumeReserved(RuleContext ctx, CardId card)
+        {
+            var cards = ctx.State.Cards;
+            if (cards.TryGetZone(card, out var zone) && zone == CardZone.Reserved)
+                ctx.Emit(new CardMoved(card, CardZone.Reserved, CardZone.Discard));
+            if (cards.LastUsed != card) ctx.Emit(new LastUsedCardChanged(cards.LastUsed, card));
+        }
+
+        /// <summary>카드를 지금 구역에서 to 로 옮긴다 (효과용). 장부에 없거나 이미 그 구역이면 아무것도 하지 않는다.</summary>
+        public static void Move(RuleContext ctx, CardId card, CardZone to)
+        {
+            if (!ctx.State.Cards.TryGetZone(card, out var from) || from == to) return;
+            ctx.Emit(new CardMoved(card, from, to));
+        }
+
+        /// <summary>카드의 정의·주인을 바꾼다 (복제).</summary>
+        public static void Redefine(RuleContext ctx, CardId card, string definitionId, UnitId owner)
+        {
+            if (!ctx.State.Cards.TryGet(card, out var record)) return;
+            if (record.DefinitionId == definitionId && record.Owner == owner) return;
+            ctx.Emit(new CardRedefined(card, record.DefinitionId, record.Owner, definitionId, owner));
+        }
+
+        /// <summary>패에서 count 장을 실행 맥락의 무작위로 골라 버린다 (전략 변경). 버린 장수를 돌려준다.</summary>
+        public static int DiscardRandom(RuleContext ctx, int count)
+        {
+            var hand = new List<CardId>(ctx.State.Cards.Zone(CardZone.Hand));
+            int discarded = 0;
+            for (; discarded < count && hand.Count > 0; discarded++)
+            {
+                int i = ctx.Random.Range(hand.Count);
+                ctx.Emit(new CardMoved(hand[i], CardZone.Hand, CardZone.Discard));
+                hand.RemoveAt(i);
+            }
+
+            return discarded;
+        }
 
         /// <summary>카드를 count 장 뽑는다. 덱과 버린 더미가 모두 비면 남은 만큼만 뽑는다. 실제로 뽑은 장수를 돌려준다.</summary>
         public static int Draw(RuleContext ctx, int count)
@@ -96,6 +135,38 @@ namespace ProjectS.Core.Rules
             }
 
             Move(state, change.Card, change.From, change.To);
+            mismatch = null;
+            return true;
+        }
+
+        internal static bool WriteRedefine(BattleState state, CardRedefined change, out string mismatch)
+        {
+            if (!state.Cards.TryGet(change.Card, out var record))
+            {
+                mismatch = "카드가 장부에 없습니다";
+                return false;
+            }
+
+            if (record.DefinitionId != change.DefinitionBefore || record.Owner != change.OwnerBefore)
+            {
+                mismatch = $"이전 값 불일치 (장부 {record.DefinitionId}, 기록 {change.DefinitionBefore})";
+                return false;
+            }
+
+            state.Cards.Replace(new CardRecord(change.Card, change.DefinitionAfter, change.OwnerAfter));
+            mismatch = null;
+            return true;
+        }
+
+        internal static bool WriteLastUsed(BattleState state, LastUsedCardChanged change, out string mismatch)
+        {
+            if (state.Cards.LastUsed != change.Before)
+            {
+                mismatch = $"이전 값 불일치 (장부 {state.Cards.LastUsed}, 기록 {change.Before})";
+                return false;
+            }
+
+            state.Cards.LastUsed = change.After;
             mismatch = null;
             return true;
         }

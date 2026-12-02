@@ -24,6 +24,9 @@ namespace ProjectS.Presentation.Battle
         public ActionManager Manager { get; }
         public BattleDisplay Display { get; }
         public MoveActionDefinition Move { get; }
+
+        /// <summary>긴급 탈출 장치로 회수한 아군을 배치 칸에 다시 놓는 행동.</summary>
+        public RedeployActionDefinition Redeploy { get; }
         public BattleRules Rules => Built.Rules;
 
         public BattleSession(BuiltBattle built, IActionPresenter presenter, IBattleLog log)
@@ -32,6 +35,7 @@ namespace ProjectS.Presentation.Battle
             Manager = new ActionManager(built.State, built.Random, built.Passives, presenter, log, built.Rules, built.StageRules);
             Display = new BattleDisplay(Manager);
             Move = new MoveActionDefinition(built.Rules);
+            Redeploy = new RedeployActionDefinition(built.Stage.DeployTiles(), built.Rules, Manager.Passives);
             foreach (var pair in built.Cards)
                 cardActions[pair.Key] = new CardActionDefinition(pair.Value, built.Rules, Manager.Passives);
 
