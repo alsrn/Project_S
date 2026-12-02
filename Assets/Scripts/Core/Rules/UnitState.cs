@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ProjectS.Core.Passives;
 using ProjectS.Core.State;
 
@@ -33,12 +34,17 @@ namespace ProjectS.Core.Rules
 
         /// <summary>
         /// 최종 피해량을 적용한다 (최종 수치 계산은 호출 전에 StatCalculator 로 끝낸다).
-        /// HP 보다 큰 피해는 남은 HP 만큼만 적는다. 실제로 적용된 피해량을 돌려준다.
+        /// 보호막이 있으면 보호막이 먼저 받고(AbsorbWithShields), 남은 피해만 HP 에 들어간다.
+        /// HP 보다 큰 피해는 남은 HP 만큼만 적는다. 실제로 HP 에 적용된 피해량을 돌려준다.
+        /// 보호막이 전부 막아 HP 피해가 0 이면 피해 반응 지점(피해를 준 후·받은 후)은 발동하지 않는다 [임시].
         /// </summary>
         public static Fixed ApplyDamage(RuleContext ctx, UnitId target, Fixed amount, DamageInfo info)
         {
             if (amount <= Fixed.Zero) return Fixed.Zero;
             if (!ctx.State.Units.TryGet(target, out var unit) || unit.IsDefeated) return Fixed.Zero;
+
+            amount = AbsorbWithShields(ctx, unit, amount);
+            if (amount <= Fixed.Zero) return Fixed.Zero;
 
             var applied = Fixed.Min(amount, unit.Hp);
             ctx.Emit(new UnitHpChanged(target, -applied));
@@ -53,6 +59,40 @@ namespace ProjectS.Core.Rules
             if (!unit.IsDefeated && IsLethal(unit.Hp)) Defeat(ctx, target, info.Attacker);
             else if (!unit.IsDefeated) PassiveRunner.AfterDamageTaken(ctx, damage);
             return applied;
+        }
+
+        /// <summary>
+        /// 보호막 흡수 [임시 규칙]: 먼저 사라질(남은 턴이 적은) 보호막부터, 같으면 붙은 순서대로 깎는다. 남은 피해를 돌려준다.
+        /// 다 깎인 보호막은 양 0 으로 적은 뒤 지운다 — 연출이 '보호막이 막은 양'(양이 준 변화)과 '기간이 끝나 사라짐'(바로 지움)을 가른다.
+        /// </summary>
+        private static Fixed AbsorbWithShields(RuleContext ctx, UnitRecord unit, Fixed amount)
+        {
+            if (ctx.Passives == null) return amount;
+            var shields = unit.Statuses
+                .Where(s => s.Amount > Fixed.Zero && ctx.Passives.TryGetStatus(s.StatusId, out var b) && b is ShieldStatus)
+                .OrderBy(s => s.RemainingTurns)
+                .ToList();
+            foreach (var shield in shields)
+            {
+                if (amount <= Fixed.Zero) break;
+                var taken = Fixed.Min(amount, shield.Amount);
+                amount -= taken;
+                var left = shield.Amount - taken;
+                SetStatus(ctx, unit.Id, shield.WithAmount(left));
+                if (left <= Fixed.Zero) RemoveStatus(ctx, unit.Id, shield.StatusId, shield.Source);
+            }
+
+            return amount;
+        }
+
+        /// <summary>보호막 남은 양의 합 (표시용).</summary>
+        public static Fixed ShieldTotal(UnitRecord unit, PassiveCatalog passives)
+        {
+            var total = Fixed.Zero;
+            if (passives == null) return total;
+            foreach (var s in unit.Statuses)
+                if (s.Amount > Fixed.Zero && passives.TryGetStatus(s.StatusId, out var b) && b is ShieldStatus) total += s.Amount;
+            return total;
         }
 
         /// <summary>

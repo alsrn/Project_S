@@ -19,6 +19,7 @@ MonoBehaviour:
   moveTiles: 5
   attackAreaSize: 5
   grade: 0
+  role: 2
   passiveIds:
   - acute-poison
   displayName: "\uC5D0\uB354"
@@ -76,6 +77,12 @@ MonoBehaviour:
       - {fileID: 21300000, guid: dbb29fa6d8695e64595e406a6a8e79ba, type: 3}
       - {fileID: 21300000, guid: 1b43e0fc378859644b6c98a111eef344, type: 3}
       - {fileID: 21300000, guid: fbb6e136cddd3474097db34323f44e54, type: 3}
+      fps: 12
+    skill:
+      frames: []
+      fps: 12
+    ultimate:
+      frames: []
       fps: 12
   cards:
   - {fileID: 11400000, guid: 6da2cfc8b5ec917448171a6e9f355d65, type: 2}

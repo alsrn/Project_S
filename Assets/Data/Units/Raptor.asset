@@ -19,10 +19,14 @@ MonoBehaviour:
   moveTiles: 8
   attackAreaSize: 5
   grade: 0
+  role: 0
   passiveIds: []
   displayName: "\uB7A9\uD130"
   color: {r: 0.85, g: 0.55, b: 0.25, a: 1}
+  roleName: 
   portrait: {fileID: 0}
+  portraitFace: {x: 0.5, y: 0.85}
+  portraitFaceSize: 0.1
   boardSprite: {fileID: 21300000, guid: cd73f1bec3e866545a2ac12d06ae4a15, type: 3}
   boardBack: {fileID: 21300000, guid: 317cb549cb087a84d9cdb94c05dd152d, type: 3}
   boardLeft: {fileID: 21300000, guid: 85a94b068c5e6f044bb8a5323134ce8f, type: 3}
@@ -41,6 +45,12 @@ MonoBehaviour:
       frames: []
       fps: 12
     moveStop:
+      frames: []
+      fps: 12
+    skill:
+      frames: []
+      fps: 12
+    ultimate:
       frames: []
       fps: 12
   cards:

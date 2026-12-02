@@ -19,6 +19,7 @@ MonoBehaviour:
   moveTiles: 4
   attackAreaSize: 3
   grade: 0
+  role: 1
   passiveIds:
   - indomitable
   displayName: "\uB9AC\uC548"
@@ -47,6 +48,12 @@ MonoBehaviour:
       - {fileID: 21300000, guid: 9d28b5cd157a1064c95863697290bdad, type: 3}
       - {fileID: 21300000, guid: 12958321dab0c1d49b9dd6215319be8c, type: 3}
       - {fileID: 21300000, guid: b5fb8e43e7e677b449550efb426d8c62, type: 3}
+      - {fileID: 21300000, guid: af8ddd6fb93507c41ab0f292fa4ead87, type: 3}
+      - {fileID: 21300000, guid: 8ac0454329ef2f640822df7482893990, type: 3}
+      - {fileID: 21300000, guid: 82140eb41c7e493488d24c0127c2fdc9, type: 3}
+      - {fileID: 21300000, guid: 59bc918155db97545a801f88a59ff58e, type: 3}
+      - {fileID: 21300000, guid: 76505ffcdd1769c46b805a9c93c134ed, type: 3}
+      - {fileID: 21300000, guid: 6dc69a290baadec408de08c8c12ddc40, type: 3}
       fps: 12
     hit:
       frames:
@@ -54,6 +61,9 @@ MonoBehaviour:
       - {fileID: 21300000, guid: 25c93dec8d064804a8d4591ea7387e64, type: 3}
       - {fileID: 21300000, guid: 9e2413ebc6087674b8d09eaa54c68588, type: 3}
       - {fileID: 21300000, guid: 946c3c5e56663d749b8d5277fc4168df, type: 3}
+      - {fileID: 21300000, guid: 0d963a370318a0c439fe4b4be9b23972, type: 3}
+      - {fileID: 21300000, guid: 8058a378f3e156d4a99e3efd49a3e08a, type: 3}
+      - {fileID: 21300000, guid: 4ff948151795268489921df28c317ba1, type: 3}
       fps: 12
     moveStart:
       frames:
@@ -81,6 +91,45 @@ MonoBehaviour:
       - {fileID: 21300000, guid: b7cf6976fe30b4f47a0bbbceb0e8a4e8, type: 3}
       - {fileID: 21300000, guid: a87ba6dd49d2bad4c94dbb7e57314b88, type: 3}
       - {fileID: 21300000, guid: 709b62a73d606ce45acc01d83ab94b3a, type: 3}
+      - {fileID: 21300000, guid: 4a234da9171d6e742822a66370901e08, type: 3}
+      - {fileID: 21300000, guid: 893acf39ba6dcba4b9fffc38c0ba94cf, type: 3}
+      - {fileID: 21300000, guid: 906f4e1d45881d5439bd2b87ebd15e0e, type: 3}
+      - {fileID: 21300000, guid: 4cda8d6f787dd324fb85957f7f6ddad2, type: 3}
+      - {fileID: 21300000, guid: 3a6e9d078acc3574abdb3bc2e8fd0406, type: 3}
+      - {fileID: 21300000, guid: 676276b8e59d8c449a87d00fb0c4df9e, type: 3}
+      - {fileID: 21300000, guid: 0f32af4af3f1dc749b4fc3c9e540c9cc, type: 3}
+      - {fileID: 21300000, guid: a283bf8660c62e64cbe5a6647841dba3, type: 3}
+      - {fileID: 21300000, guid: 6de9dcb568f2ed2469192cce6bcf1bda, type: 3}
+      - {fileID: 21300000, guid: ed0266d67eb718a4eb04aaeccddc9b07, type: 3}
+      - {fileID: 21300000, guid: ed9a4502fd5e723439c2b9e549320e4e, type: 3}
+      - {fileID: 21300000, guid: c1ab9cc56bb452b4c8752b7e44530fe2, type: 3}
+      fps: 12
+    skill:
+      frames:
+      - {fileID: 21300000, guid: c5fc72c11c501e7489f541b7791c75c6, type: 3}
+      - {fileID: 21300000, guid: a25b76cf13b8cb54d8c4d61fe29cfa55, type: 3}
+      - {fileID: 21300000, guid: f17f891713ad5594d870e753ddde1ae5, type: 3}
+      - {fileID: 21300000, guid: cb3d796050750fe4bbe733a614b9898e, type: 3}
+      - {fileID: 21300000, guid: 12b7b4e11d6927149bfecb253988432b, type: 3}
+      - {fileID: 21300000, guid: 90dfc89a6cf63664eaf27e41b56080f2, type: 3}
+      - {fileID: 21300000, guid: e42b103fe4a4a0248a935833eff6e65d, type: 3}
+      fps: 12
+    ultimate:
+      frames:
+      - {fileID: 21300000, guid: 6e2fd9a830768c44e8fd285a051fba76, type: 3}
+      - {fileID: 21300000, guid: 47164cd38a274f74cb8ee633682459cb, type: 3}
+      - {fileID: 21300000, guid: 53e0546995df88243a2ec11a173c43a3, type: 3}
+      - {fileID: 21300000, guid: 329aa0b9c7fbd3a4b9d50649ce5b6fb4, type: 3}
+      - {fileID: 21300000, guid: f8f7df95d43bc164e81563a461e7b7b4, type: 3}
+      - {fileID: 21300000, guid: c049e48dbea630c47b4c80df79301c8c, type: 3}
+      - {fileID: 21300000, guid: 92a3ecc7b8e39f94d9b0d18b9dc66e9f, type: 3}
+      - {fileID: 21300000, guid: 53464df61e89d2b4d961c2d261b21bbf, type: 3}
+      - {fileID: 21300000, guid: a7bbd934afb430844ab24eed84c14714, type: 3}
+      - {fileID: 21300000, guid: 0cf34ee37fa34c54c8cfe48f53020e3e, type: 3}
+      - {fileID: 21300000, guid: 6b35f079f8a33b24ca17828f580fbf76, type: 3}
+      - {fileID: 21300000, guid: 760c5f92d5edd6f479c2cb455323e821, type: 3}
+      - {fileID: 21300000, guid: 87a8787600990244eb4e7a503af625fd, type: 3}
+      - {fileID: 21300000, guid: 078499590d1433142a0cfa557efc2464, type: 3}
       fps: 12
   cards:
   - {fileID: 11400000, guid: 2caa1ad466fcf17418145b8a6358ab98, type: 2}

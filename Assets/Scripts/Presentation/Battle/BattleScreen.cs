@@ -688,13 +688,19 @@ namespace ProjectS.Presentation.Battle
                 panel.Stacks.Add((g.FromPassive ? GameText.Passive(g.Id) : GameText.Status(g.Id, session.Manager.Passives), g.Stacks, g.Max,
                     GameText.StackColor(g.Id)));
             foreach (var s in detail.Statuses)
-                panel.Statuses.Add((GameText.Status(s.StatusId, session.Manager.Passives), StatusKind(s.StatusId), s.RemainingTurns, s.Stacks));
+            {
+                string statusName = GameText.Status(s.StatusId, session.Manager.Passives);
+                if (s.Amount > Fixed.Zero) statusName += $" {session.Manager.Rules.Numbers.ToDisplay(s.Amount)}";
+                panel.Statuses.Add((statusName, StatusKind(s.StatusId), s.RemainingTurns, s.Stacks));
+            }
+            panel.Shield = u.Shield;
             return panel;
         }
 
         /// <summary>상태 아이콘 종류: 능력치를 올리는 기간 효과는 공격·방어·이동, 그 밖(약화·중독·재사용 대기 등)은 debuff 칸.</summary>
         private string StatusKind(string statusId)
         {
+            if (session.Manager.Passives.TryGetStatus(statusId, out var shield) && shield is ShieldStatus) return "defense";
             if (!session.Manager.Passives.TryGetStatus(statusId, out var behavior) || behavior.IsDebuff ||
                 !(behavior is StatModifierStatus m) || m.IsMarker) return "debuff";
             return m.Stat == StatKind.Defense ? "defense" : m.Stat == StatKind.MoveBudget ? "move" : "attack";

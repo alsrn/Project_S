@@ -30,6 +30,7 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
   tags: []
   copiesInDeck: 1
   description: "SP 1 \uD68C\uBCF5"

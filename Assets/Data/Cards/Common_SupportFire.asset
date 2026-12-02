@@ -35,6 +35,7 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
   tags: []
   copiesInDeck: 1
   description: "\uC0AC\uAC70\uB9AC \uC81C\uD55C \uC5C6\uC774 \uACE0\uC815 \uD53C\uD574

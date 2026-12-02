@@ -178,5 +178,36 @@ namespace ProjectS.Core.Tests
             CollectionAssert.AreEquivalent(new[] { "weak", "strong" }, hit, "시드에 따라 두 대상 모두 나온다");
             Assert.AreEqual(AiTargeting.LowestHp, new SimpleEnemyAI(_ => null).Targeting);
         }
+
+        /// <summary>탱커 우선 공격 (2026-12-03 [임시값]): 범위 안 탱커는 가중치 2, 나머지 1 — 여러 시드에서 탱커가 더 자주 맞는다.</summary>
+        [Test]
+        public void SimpleEnemyAI_TankWeighted_TankPickedMoreOften()
+        {
+            int tankHits = 0, dealerHits = 0;
+            for (ulong seed = 1; seed <= 120; seed++)
+            {
+                var setup = new BattleSetup(6, 3);
+                var dealer = setup.AddUnit("dealer", Team.Player, Stats(hp: 30), C(0, 0));
+                var tank = setup.AddUnit("tank", Team.Player,
+                    new UnitStats(Fixed.FromInt(30), Fixed.FromInt(3), Fixed.Zero, 3, 4, role: UnitRole.Tank), C(2, 0));
+                setup.AddUnit("enemy", Team.Enemy, Stats(attack: 4, move: 0), C(1, 0));
+                setup.SetTurn(Team.Enemy, 1);
+                var state = setup.Build();
+                var manager = new ActionManager(state, new SeededRandom(1), null, new ManualPresenter());
+                var skill = new SkillActionDefinition("기본 공격", SkillDefinition.BasicAttack(Fixed.FromPercent(100)));
+                var ai = new SimpleEnemyAI(_ => new[] { skill }, null, new SeededRandom(seed));
+                Assert.AreEqual(2, ai.Weight(state, tank));
+                Assert.AreEqual(1, ai.Weight(state, dealer));
+
+                ai.TakeTurn(manager);
+                var target = manager.Scheduler.Queued.First(q => q.Definition.Name == "기본 공격").Args.Targets[0].Unit;
+                if (target == tank) tankHits++;
+                else if (target == dealer) dealerHits++;
+            }
+
+            Assert.AreEqual(120, tankHits + dealerHits);
+            Assert.Greater(dealerHits, 0, "탱커가 아니어도 맞을 수 있다 (가중치일 뿐)");
+            Assert.Greater(tankHits, dealerHits, $"탱커가 더 자주 맞는다 (탱커 {tankHits}, 딜러 {dealerHits}, 기대 2:1)");
+        }
     }
 }

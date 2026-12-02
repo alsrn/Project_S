@@ -31,8 +31,7 @@ namespace ProjectS.Core.Passives
         protected static void TickDown(RuleContext ctx, UnitId holder, StatusRecord status)
         {
             if (status.RemainingTurns <= 1) UnitState.RemoveStatus(ctx, holder, status.StatusId, status.Source);
-            else UnitState.SetStatus(ctx, holder,
-                new StatusRecord(status.StatusId, status.Source, status.RemainingTurns - 1, status.Stacks));
+            else UnitState.SetStatus(ctx, holder, status.WithTurns(status.RemainingTurns - 1));
         }
     }
 }

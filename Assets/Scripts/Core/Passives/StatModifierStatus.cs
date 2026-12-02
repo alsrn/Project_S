@@ -50,10 +50,15 @@ namespace ProjectS.Core.Passives
             Add = Fixed.Zero;
         }
 
-        public StatModifierStatus(string id, StatKind stat, StatRole role, Fixed multiply, Fixed add)
+        /// <summary>화면에 보일 효과 이름 (카드 데이터, 예: '약점 노출'). 비면 효과 내용만 보인다.</summary>
+        public string Label { get; }
+
+        public StatModifierStatus(string id, StatKind stat, StatRole role, Fixed multiply, Fixed add, string label = null)
         {
             Id = id;
-            Stat = role == StatRole.Own ? stat : StatKind.Damage;
+            Label = label;
+            // 주는 피해는 방어 전(Damage), 받는 피해는 방어 후(DamageTaken) 단계에 붙는다 (DamageFormula.Card)
+            Stat = role == StatRole.Own ? stat : role == StatRole.DamageDealt ? StatKind.Damage : StatKind.DamageTaken;
             Role = role;
             Multiply = multiply;
             Add = add;
@@ -106,7 +111,7 @@ namespace ProjectS.Core.Passives
             string text = what;
             if (Multiply != Fixed.One) text += $" ×{Multiply}";
             if (Add != Fixed.Zero) text += Add > Fixed.Zero ? $" +{Add}" : $" {Add}";
-            return text;
+            return string.IsNullOrEmpty(Label) ? text : $"{Label}: {text}";
         }
     }
 }

@@ -19,6 +19,7 @@ MonoBehaviour:
   moveTiles: 7
   attackAreaSize: 4
   grade: 0
+  role: 0
   passiveIds:
   - frenzy
   displayName: "\uD074\uB808\uC5B4"
@@ -79,6 +80,12 @@ MonoBehaviour:
       - {fileID: 21300000, guid: 716bc587c86ddf4499be01a7fcf0a90d, type: 3}
       - {fileID: 21300000, guid: 05a1e8dcd98cffa418800319b72c590c, type: 3}
       - {fileID: 21300000, guid: f31882f86ecf8ae4aa46dc13a8708cc8, type: 3}
+      fps: 12
+    skill:
+      frames: []
+      fps: 12
+    ultimate:
+      frames: []
       fps: 12
   cards:
   - {fileID: 11400000, guid: fef465fb5cc37ff44b80d383cffbbc8b, type: 2}

@@ -29,6 +29,9 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("적 등급 (일반·정예·보스). 아군은 일반")]
         [SerializeField] private UnitGrade grade = UnitGrade.Normal;
 
+        [Tooltip("역할군 (딜러·탱커·서포터). 적 AI 가 탱커를 더 자주 노린다")]
+        [SerializeField] private UnitRole role = UnitRole.Dealer;
+
         [Tooltip("패시브 ID. 지금 있는 것: frenzy(광분), indomitable(불굴), acute-poison(급성 중독)")]
         [SerializeField] private List<string> passiveIds = new List<string>();
 
@@ -100,9 +103,10 @@ namespace ProjectS.Presentation.Definitions
         public IReadOnlyList<string> PassiveIds => passiveIds;
 
         public UnitGrade Grade => grade;
+        public UnitRole Role => role;
 
         public UnitStats ToStats() =>
-            new UnitStats(Fixed.FromInt(maxHp), Fixed.FromInt(attack), Fixed.FromInt(defense), attackAreaSize, moveTiles, grade);
+            new UnitStats(Fixed.FromInt(maxHp), Fixed.FromInt(attack), Fixed.FromInt(defense), attackAreaSize, moveTiles, grade, role);
 
         /// <summary>에셋이 없을 때 쓰는 임시값.</summary>
         public static UnitStats DefaultStats(int maxHp, int attack, int defense) =>

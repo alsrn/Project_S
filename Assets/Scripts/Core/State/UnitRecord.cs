@@ -21,9 +21,14 @@ namespace ProjectS.Core.State
         /// <summary>적 등급 (일반·정예·보스). 등급에 따라 다르게 듣는 효과가 쓴다 (서류처리 등). 아군은 일반.</summary>
         public readonly UnitGrade Grade;
 
-        public UnitStats(Fixed maxHp, Fixed attack, Fixed defense, int attackAreaSize, int moveBudget, UnitGrade grade = UnitGrade.Normal)
+        /// <summary>역할군 (딜러·탱커·서포터). 적 AI 의 대상 고르기가 쓴다 (탱커 가중치). 적은 기본값(딜러).</summary>
+        public readonly UnitRole Role;
+
+        public UnitStats(Fixed maxHp, Fixed attack, Fixed defense, int attackAreaSize, int moveBudget, UnitGrade grade = UnitGrade.Normal,
+            UnitRole role = UnitRole.Dealer)
         {
             Grade = grade;
+            Role = role;
             if (attackAreaSize < 1) throw new ArgumentOutOfRangeException(nameof(attackAreaSize), "공격 범위는 1 이상");
             if (moveBudget < 0) throw new ArgumentOutOfRangeException(nameof(moveBudget), "이동 칸 수는 0 이상");
             MaxHp = maxHp;
@@ -42,6 +47,14 @@ namespace ProjectS.Core.State
         Boss,
     }
 
+    /// <summary>역할군 (CLAUDE.md 「v3 반영 전 변경」). 지금은 세 가지뿐이다.</summary>
+    public enum UnitRole
+    {
+        Dealer,
+        Tank,
+        Supporter,
+    }
+
     /// <summary>
     /// 상태이상 하나. 다른 유닛에게 남기는 표식도 상태이상으로 두고 출처 유닛 ID 를 적는다 (설계서 12.2).
     /// 한 유닛 안에서 (StatusId, Source) 가 같은 상태이상은 하나뿐이다 — 출처가 다르면 따로 센다.
@@ -55,22 +68,34 @@ namespace ProjectS.Core.State
         public readonly int RemainingTurns;
         public readonly int Stacks;
 
-        public StatusRecord(string statusId, UnitId source, int remainingTurns, int stacks = 1)
+        /// <summary>양을 가진 상태이상의 남은 양 (보호막의 남은 흡수량). 쓰지 않으면 0.</summary>
+        public readonly Fixed Amount;
+
+        public StatusRecord(string statusId, UnitId source, int remainingTurns, int stacks = 1, Fixed amount = default)
         {
             StatusId = statusId ?? throw new ArgumentNullException(nameof(statusId));
             Source = source;
             RemainingTurns = remainingTurns;
             Stacks = stacks;
+            Amount = amount;
         }
 
         public bool SameSlot(string statusId, UnitId source) => StatusId == statusId && Source == source;
 
+        /// <summary>남은 턴만 바꾼 값 (스택·양은 그대로).</summary>
+        public StatusRecord WithTurns(int remainingTurns) => new StatusRecord(StatusId, Source, remainingTurns, Stacks, Amount);
+
+        /// <summary>양만 바꾼 값.</summary>
+        public StatusRecord WithAmount(Fixed amount) => new StatusRecord(StatusId, Source, RemainingTurns, Stacks, amount);
+
         public bool Equals(StatusRecord other) =>
-            StatusId == other.StatusId && Source == other.Source && RemainingTurns == other.RemainingTurns && Stacks == other.Stacks;
+            StatusId == other.StatusId && Source == other.Source && RemainingTurns == other.RemainingTurns && Stacks == other.Stacks &&
+            Amount == other.Amount;
         public override bool Equals(object obj) => obj is StatusRecord other && Equals(other);
         public override int GetHashCode() =>
-            (StatusId?.GetHashCode() ?? 0) ^ (Source.GetHashCode() * 397) ^ (RemainingTurns * 31) ^ Stacks;
-        public override string ToString() => $"{StatusId}x{Stacks}({RemainingTurns}, from {Source})";
+            (StatusId?.GetHashCode() ?? 0) ^ (Source.GetHashCode() * 397) ^ (RemainingTurns * 31) ^ Stacks ^ (Amount.GetHashCode() * 17);
+        public override string ToString() =>
+            $"{StatusId}x{Stacks}{(Amount != Fixed.Zero ? $"[{Amount}]" : "")}({RemainingTurns}, from {Source})";
     }
 
     public enum PassiveValueKind

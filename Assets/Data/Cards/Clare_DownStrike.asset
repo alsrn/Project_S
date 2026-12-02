@@ -35,6 +35,7 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
   tags:
   - frenzy
   copiesInDeck: 1

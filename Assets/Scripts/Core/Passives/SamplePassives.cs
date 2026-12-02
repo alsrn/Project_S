@@ -167,7 +167,7 @@ namespace ProjectS.Core.Passives
             public override void ModifyStat(BattleState state, UnitId holder, StatusRecord status, StatQuery query,
                 StatModifiers mods)
             {
-                if (query.Kind == StatKind.Damage && query.Other == holder && status.Stacks > 0)
+                if (query.Kind == StatKind.DamageTaken && query.Other == holder && status.Stacks > 0)
                     mods.Multiply(Fixed.FromPercent(100 + PercentPerStack * status.Stacks));
             }
 

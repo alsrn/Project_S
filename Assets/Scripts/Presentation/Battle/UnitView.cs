@@ -30,6 +30,7 @@ namespace ProjectS.Presentation.Battle
         private SpriteRenderer barBack;
         private SpriteRenderer barProjected;
         private SpriteRenderer barCurrent;
+        private SpriteRenderer barShield;
         private SortingGroup sorting;
         private readonly List<SpriteRenderer> pips = new List<SpriteRenderer>();
         private string stackSignature;
@@ -85,6 +86,8 @@ namespace ProjectS.Presentation.Battle
                 new Vector3(0, -0.42f, 0));
             view.barCurrent = RuntimeSprites.Renderer("HpCurrent", go.transform, RuntimeSprites.Square,
                 team == Team.Player ? new Color(0.05f, 0.82f, 0.92f) : new Color(0.88f, 0.16f, 0.16f), 14, new Vector3(0, -0.42f, 0));
+            view.barShield = RuntimeSprites.Renderer("Shield", go.transform, RuntimeSprites.Square, new Color(0.92f, 0.95f, 1f, 0.95f), 14,
+                new Vector3(0, -0.42f, 0));
 
             view.ghost = RuntimeSprites.Renderer("Ghost", parent, RuntimeSprites.Circle, new Color(teamColor.r, teamColor.g, teamColor.b, 0.3f), 9,
                 Vector3.zero, 0.7f);
@@ -119,9 +122,12 @@ namespace ProjectS.Presentation.Battle
                 SetAlpha(1f);
             }
 
-            float max = Mathf.Max(1, u.MaxHp);
+            // 보호막은 HP 뒤에 흰 칸으로 잇는다. HP + 보호막이 최대 HP 를 넘으면 막대 전체를 그 합에 맞춘다
+            float max = Mathf.Max(1, Mathf.Max(u.MaxHp, u.Hp + u.Shield));
             SetBar(barCurrent, Mathf.Clamp01(Mathf.Min(u.Hp, u.ProjectedHp) / max));
             SetBar(barProjected, Mathf.Clamp01(u.Hp / max));
+            barShield.enabled = u.Shield > 0;
+            if (u.Shield > 0) SetBar(barShield, Mathf.Clamp01(u.Shield / max), Mathf.Clamp01(u.Hp / max));
 
             bool ghostShown = Visible && !u.ProjectedDefeated && u.ProjectedPosition.HasValue &&
                               !Nullable.Equals(u.Position, u.ProjectedPosition);
@@ -129,10 +135,11 @@ namespace ProjectS.Presentation.Battle
             if (ghostShown) ghost.transform.position = BoardView.World(u.ProjectedPosition.Value);
         }
 
-        private static void SetBar(SpriteRenderer bar, float fraction)
+        /// <summary>막대 칸: 왼쪽 끝에서 start 만큼 띄우고 fraction 만큼 (둘 다 전체 폭의 비율).</summary>
+        private static void SetBar(SpriteRenderer bar, float fraction, float start = 0f)
         {
             bar.transform.localScale = new Vector3(BarWidth * fraction, 0.1f, 1f);
-            bar.transform.localPosition = new Vector3(-BarWidth * (1f - fraction) / 2f, -0.42f, 0f);
+            bar.transform.localPosition = new Vector3(-BarWidth / 2f + BarWidth * (start + fraction / 2f), -0.42f, 0f);
         }
 
         /// <summary>

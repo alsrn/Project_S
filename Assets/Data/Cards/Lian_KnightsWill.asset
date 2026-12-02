@@ -19,7 +19,7 @@ MonoBehaviour:
   targetSteps: []
   effects:
   - kind: 5
-    amount: 80
+    amount: 45
     targetStep: -1
     secondStep: 1
     ignoreDefense: 0
@@ -30,8 +30,9 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
   - kind: 6
-    amount: 60
+    amount: 50
     targetStep: -1
     secondStep: 1
     ignoreDefense: 0
@@ -42,8 +43,9 @@ MonoBehaviour:
     turns: 2
     areaSize: 3
     relation: 0
+    label: 
   - kind: 6
-    amount: 30
+    amount: 20
     targetStep: -1
     secondStep: 1
     ignoreDefense: 0
@@ -54,6 +56,7 @@ MonoBehaviour:
     turns: 2
     areaSize: 3
     relation: 0
+    label: 
   - kind: 7
     amount: 0
     targetStep: -1
@@ -66,8 +69,22 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
+  - kind: 13
+    amount: 500
+    targetStep: -1
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 5
+    role: 0
+    multiplyPercent: 100
+    turns: 2
+    areaSize: 3
+    relation: 0
+    label: 
   - kind: 9
-    amount: 1
+    amount: 3
     targetStep: -1
     secondStep: 1
     ignoreDefense: 0
@@ -78,11 +95,12 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
   tags: []
   copiesInDeck: 1
-  description: "\uCD5C\uB300 HP 80% \uD68C\uBCF5, \uACF5\uACA9\uB825 +60\xB7\uBC29\uC5B4\uB825
-    +30 (2\uD134), \uB514\uBC84\uD504 \uD574\uC81C, \uC774\uBC88 \uD134 \uC774\uB3D9
-    +1"
+  description: "\uCD5C\uB300 HP 45% \uD68C\uBCF5, \uACF5\uACA9\uB825 +50\xB7\uBC29\uC5B4\uB825
+    +20 (2\uD134), \uB514\uBC84\uD504 \uD574\uC81C, \uBCF4\uD638\uB9C9 500 (2\uD134),
+    \uC774\uBC88 \uD134 \uC774\uB3D9 +3"
   ultimate: 1
   cutscene: {fileID: 0}
   art: {fileID: 21300000, guid: 3b6290953b458dc42b4f01e1feb11990, type: 3}

@@ -109,6 +109,38 @@ namespace ProjectS.Core.Actions
         public override string ToString() => $"{Status} {Turns}턴 → {Describe}";
     }
 
+    /// <summary>
+    /// 보호막을 건다 [임시 규칙] (ShieldStatus). 같은 카드가 다시 걸면 양·남은 턴을 새로 채우고(갱신),
+    /// 다른 카드의 보호막과는 따로 남아 합쳐진다 — 상태이상 ID 가 카드마다 다르기 때문이다.
+    /// </summary>
+    public sealed class GrantShieldEffect : UnitTargetEffect, IStatusSource
+    {
+        public ShieldStatus Status { get; }
+        public Fixed Amount { get; }
+        public int Turns { get; }
+
+        public GrantShieldEffect(int target, ShieldStatus status, Fixed amount, int turns) : base(target)
+        {
+            Status = status;
+            Amount = amount;
+            Turns = turns;
+        }
+
+        public IEnumerable<StatusBehavior> Statuses => new StatusBehavior[] { Status };
+
+        internal override string CheckDefinition(IReadOnlyList<TargetStep> steps) =>
+            Turns < 1 ? "지속 턴은 1 이상" : Amount <= Fixed.Zero ? "보호막 양은 0 보다 커야 합니다" : base.CheckDefinition(steps);
+
+        public override void Apply(RuleContext ctx, SkillUse use)
+        {
+            var unit = Resolve(use);
+            if (!unit.IsValid) return;
+            UnitState.SetStatus(ctx, unit, new StatusRecord(Status.Id, use.Caster, Turns, 1, Amount));
+        }
+
+        public override string ToString() => $"{Status} {Amount} {Turns}턴 → {Describe}";
+    }
+
     /// <summary>디버프 해제: 해로운 상태이상(StatusBehavior.IsDebuff)을 모두 지운다.</summary>
     public sealed class CleanseEffect : UnitTargetEffect
     {

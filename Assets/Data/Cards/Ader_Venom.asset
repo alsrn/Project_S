@@ -23,6 +23,19 @@ MonoBehaviour:
     distance: 0
     fromStep: -1
   effects:
+  - kind: 1
+    amount: 100
+    targetStep: 0
+    secondStep: 1
+    ignoreDefense: 0
+    healBasis: 0
+    stat: 5
+    role: 0
+    multiplyPercent: 100
+    turns: 1
+    areaSize: 3
+    relation: 0
+    label: 
   - kind: 6
     amount: 0
     targetStep: 0
@@ -31,25 +44,28 @@ MonoBehaviour:
     healBasis: 0
     stat: 6
     role: 0
-    multiplyPercent: 50
-    turns: 1
+    multiplyPercent: 70
+    turns: 2
     areaSize: 3
     relation: 0
+    label: "\uC57D\uC810 \uB178\uCD9C"
   - kind: 6
     amount: 0
     targetStep: 0
     secondStep: 1
     ignoreDefense: 0
     healBasis: 0
-    stat: 0
+    stat: 7
     role: 2
     multiplyPercent: 200
     turns: 1
     areaSize: 3
     relation: 0
+    label: "\uC57D\uC810 \uB178\uCD9C"
   tags: []
   copiesInDeck: 1
-  description: "\uC801 \uBC29\uC5B4\uB825 \xBD, \uBC1B\uB294 \uD53C\uD574 \xD72 (1\uD134)"
+  description: "\uACE0\uC815 \uD53C\uD574 100, \uC57D\uC810 \uB178\uCD9C: \uBC29\uC5B4\uB825
+    \xD70.7 (2\uD134), \uBC1B\uB294 \uD53C\uD574 \xD72 (1\uD134)"
   ultimate: 0
   cutscene: {fileID: 0}
   art: {fileID: 21300000, guid: 37f1ca589213e2b45a420623defd1bdf, type: 3}

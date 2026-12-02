@@ -135,20 +135,113 @@ namespace ProjectS.Core.Tests
             Assert.AreEqual(0, arena.Unit(arena.E).Statuses.Count);
         }
 
+        /// <summary>받는 피해 배율은 방어력을 뺀 뒤에 곱한다 (2026-12-03, 약점 노출). 주는 피해 배율은 방어력을 빼기 전.</summary>
         [Test]
-        public void Venom_HalvesDefense_DoublesDamageTaken()
+        public void WeakPoint_DefenseCutFirst_DamageTakenAfterDefense()
         {
             var venom = new SkillDefinition(new[] { EnemyInArea }, new SkillEffect[]
             {
-                new ApplyStatusEffect(0, Mod("venom-def", StatKind.Defense, multiplyPercent: 50), 1),
+                new FixedDamageEffect(0, Fixed.FromInt(100)),
+                new ApplyStatusEffect(0, Mod("venom-def", StatKind.Defense, multiplyPercent: 70), 2),
                 new ApplyStatusEffect(0, Mod("venom-taken", StatKind.Damage, multiplyPercent: 200, role: StatRole.DamageTaken), 1),
             });
             var strike = new SkillDefinition(new[] { EnemyInArea }, new SkillEffect[] { new CoefficientDamageEffect(0, Fixed.One) });
             var arena = Create(new[] { venom, strike });
 
             Use(arena, venom, arena.B, Team.Player, TargetRef.ForUnit(arena.E));
+            Assert.AreEqual(Fixed.FromInt(900), arena.Unit(arena.E).Hp, "고정 100 은 약점 노출보다 먼저, 배율 없이");
             Use(arena, strike, arena.B, Team.Player, TargetRef.ForUnit(arena.E));
-            Assert.AreEqual(Fixed.FromInt(1000 - 65), arena.Unit(arena.E).Hp, "40 × 2 − 30 × ½");
+            Assert.AreEqual(Fixed.FromInt(900 - 38), arena.Unit(arena.E).Hp, "(40 − 30 × 0.7) × 2");
+        }
+
+        [Test]
+        public void DamageDealt_BeforeDefense_DamageTaken_ZeroStaysZero()
+        {
+            var serum = new SkillDefinition(null, new SkillEffect[]
+            {
+                new ApplyStatusEffect(UnitTargetEffect.Caster, Mod("serum", StatKind.Damage, multiplyPercent: 150, role: StatRole.DamageDealt), 2),
+            });
+            var expose = new SkillDefinition(new[] { EnemyInArea }, new SkillEffect[]
+            {
+                new ApplyStatusEffect(0, Mod("taken", StatKind.Damage, multiplyPercent: 200, role: StatRole.DamageTaken), 1),
+            });
+            var weak = new SkillDefinition(new[] { EnemyInArea }, new SkillEffect[] { new CoefficientDamageEffect(0, Fixed.FromPercent(50)) });
+            var strike = new SkillDefinition(new[] { EnemyInArea }, new SkillEffect[] { new CoefficientDamageEffect(0, Fixed.One) });
+            var arena = Create(new[] { serum, expose, weak, strike });
+
+            Use(arena, expose, arena.B, Team.Player, TargetRef.ForUnit(arena.E));
+            Use(arena, weak, arena.B, Team.Player, TargetRef.ForUnit(arena.E));
+            Assert.AreEqual(Fixed.FromInt(1000), arena.Unit(arena.E).Hp, "방어로 0 이 된 피해는 2배여도 0: (20 − 30 → 0) × 2");
+            Use(arena, serum, arena.B, Team.Player);
+            Use(arena, strike, arena.B, Team.Player, TargetRef.ForUnit(arena.E));
+            Assert.AreEqual(Fixed.FromInt(1000 - 60), arena.Unit(arena.E).Hp, "(40 × 1.5 − 30) × 2");
+        }
+
+        // ---------------- 보호막 [임시 규칙] ----------------
+
+        private static GrantShieldEffect ShieldOn(int target, string id, int amount, int turns) =>
+            new GrantShieldEffect(target, new ShieldStatus(id), Fixed.FromInt(amount), turns);
+
+        private static Fixed ShieldOf(Arena arena, UnitId unit) => UnitState.ShieldTotal(arena.Unit(unit), arena.Manager.Passives);
+
+        [Test]
+        public void Shield_AbsorbsBeforeHp_IncludingFixedDamage_RemovedWhenEmpty()
+        {
+            var guard = new SkillDefinition(null, new SkillEffect[] { ShieldOn(UnitTargetEffect.Caster, "guard", 150, 2) });
+            var bolt = new SkillDefinition(new[] { EnemyInArea }, new SkillEffect[] { new FixedDamageEffect(0, Fixed.FromInt(100)) });
+            var arena = Create(new[] { guard, bolt });
+
+            Use(arena, guard, arena.B, Team.Player);
+            Assert.AreEqual(Fixed.FromInt(150), ShieldOf(arena, arena.B));
+            PassTo(arena, Team.Enemy);
+            Use(arena, bolt, arena.E, Team.Enemy, TargetRef.ForUnit(arena.B));
+            Assert.AreEqual(Fixed.FromInt(1000), arena.Unit(arena.B).Hp, "고정 피해도 보호막이 막는다");
+            Assert.AreEqual(Fixed.FromInt(50), ShieldOf(arena, arena.B));
+            Use(arena, bolt, arena.E, Team.Enemy, TargetRef.ForUnit(arena.B));
+            Assert.AreEqual(Fixed.FromInt(950), arena.Unit(arena.B).Hp, "남은 50 만 막고 나머지는 HP");
+            Assert.AreEqual(0, arena.Unit(arena.B).Statuses.Count, "다 깎인 보호막은 사라진다");
+        }
+
+        [Test]
+        public void Shield_SameCardRefreshes_DifferentCardsStack_WithOwnDurations()
+        {
+            var small = new SkillDefinition(null, new SkillEffect[] { ShieldOn(UnitTargetEffect.Caster, "small", 150, 2) });
+            var big = new SkillDefinition(null, new SkillEffect[] { ShieldOn(UnitTargetEffect.Caster, "big", 500, 1) });
+            var bolt = new SkillDefinition(new[] { EnemyInArea }, new SkillEffect[] { new FixedDamageEffect(0, Fixed.FromInt(100)) });
+            var arena = Create(new[] { small, big, bolt });
+
+            Use(arena, small, arena.B, Team.Player);
+            Use(arena, small, arena.B, Team.Player);
+            Assert.AreEqual(Fixed.FromInt(150), ShieldOf(arena, arena.B), "같은 카드는 갱신 (합치지 않는다)");
+            Use(arena, big, arena.B, Team.Player);
+            Assert.AreEqual(Fixed.FromInt(650), ShieldOf(arena, arena.B), "다른 카드는 합쳐진다");
+
+            PassTo(arena, Team.Enemy);
+            Use(arena, bolt, arena.E, Team.Enemy, TargetRef.ForUnit(arena.B));
+            Assert.AreEqual(Fixed.FromInt(400), arena.Unit(arena.B).Statuses.Single(s => s.StatusId == "big").Amount,
+                "먼저 사라질(남은 턴이 적은) 보호막부터 깎는다");
+            Assert.AreEqual(Fixed.FromInt(150), arena.Unit(arena.B).Statuses.Single(s => s.StatusId == "small").Amount);
+
+            PassTo(arena, Team.Player);
+            CollectionAssert.AreEqual(new[] { "small" }, arena.Unit(arena.B).Statuses.Select(s => s.StatusId).ToArray(),
+                "지속 턴은 따로 센다: 1턴짜리는 건 쪽의 다음 턴 시작에 사라지고 2턴짜리는 남는다");
+            PassTo(arena, Team.Enemy);
+            PassTo(arena, Team.Player);
+            Assert.AreEqual(0, arena.Unit(arena.B).Statuses.Count);
+        }
+
+        [Test]
+        public void Shield_FullyAbsorbed_NoDamageReactions()
+        {
+            var guard = new SkillDefinition(null, new SkillEffect[] { ShieldOn(UnitTargetEffect.Caster, "guard", 500, 2) });
+            var strike = new SkillDefinition(new[] { EnemyInArea }, new SkillEffect[] { new CoefficientDamageEffect(0, Fixed.FromPercent(300)) });
+            var arena = Create(new[] { guard, strike });
+
+            Use(arena, guard, arena.B, Team.Player);
+            PassTo(arena, Team.Enemy);
+            Use(arena, strike, arena.E, Team.Enemy, TargetRef.ForUnit(arena.B));
+            Assert.AreEqual(Fixed.FromInt(1000), arena.Unit(arena.B).Hp);
+            Assert.AreEqual(Fixed.FromInt(500 - 90), ShieldOf(arena, arena.B), "보호막은 방어·배율이 끝난 최종 피해를 받는다: 40 × 3 − 30");
         }
 
         [Test]

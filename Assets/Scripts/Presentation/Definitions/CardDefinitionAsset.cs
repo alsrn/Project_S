@@ -31,6 +31,7 @@ namespace ProjectS.Presentation.Definitions
             [InspectorName("범위 고정 피해 (대상 단계 = 타일, 범위 크기, 진영, 수치 = 피해량)")] AreaFixedDamage,
             [InspectorName("범위 능력치 증감 (대상 단계 = 타일, 범위 크기, 진영, 능력치·곱하기 %·수치, 지속 턴)")] AreaStatModifier,
             [InspectorName("재사용 대기 (지속 턴)")] Cooldown,
+            [InspectorName("보호막 (대상, 수치 = 흡수량, 지속 턴)")] Shield,
         }
 
         [Serializable]
@@ -83,7 +84,7 @@ namespace ProjectS.Presentation.Definitions
             [Tooltip("능력치 증감: 곱하기 % (100 = 없음, 50 = ½, 200 = ×2)")]
             [Min(0)] public int multiplyPercent = 100;
 
-            [Tooltip("능력치 증감·재사용 대기: 지속 턴 (건 쪽 진영의 턴이 시작될 때마다 1 줄어든다)")]
+            [Tooltip("능력치 증감·재사용 대기·보호막: 지속 턴 (건 쪽 진영의 턴이 시작될 때마다 1 줄어든다)")]
             [Min(1)] public int turns = 1;
 
             [Tooltip("범위 효과: N×N 의 N")]
@@ -92,12 +93,15 @@ namespace ProjectS.Presentation.Definitions
             [Tooltip("범위 효과: 맞는 진영 (사용하는 쪽 기준)")]
             public TeamRelation relation = TeamRelation.Enemy;
 
+            [Tooltip("능력치 증감·보호막: 화면에 보일 효과 이름 (예: 약점 노출). 비우면 효과 내용만")]
+            public string label = "";
+
             /// <summary>상태이상 ID 는 카드 ID 와 효과 순서로 만든다 — 카드마다 다르다.</summary>
             internal SkillEffect ToEffect(string cardId, int index)
             {
                 string statusId = $"{cardId}#{index}";
                 StatModifierStatus Status() =>
-                    new StatModifierStatus(statusId, stat, role, Fixed.FromPercent(multiplyPercent), Fixed.FromInt(amount));
+                    new StatModifierStatus(statusId, stat, role, Fixed.FromPercent(multiplyPercent), Fixed.FromInt(amount), label);
                 return kind switch
                 {
                     EffectKind.CoefficientDamage => new CoefficientDamageEffect(targetStep, Fixed.FromPercent(amount), ignoreDefense),
@@ -113,6 +117,7 @@ namespace ProjectS.Presentation.Definitions
                     EffectKind.GrantMove => new GrantMoveEffect(targetStep, amount),
                     EffectKind.AreaFixedDamage => new AreaFixedDamageEffect(targetStep, areaSize, relation, Fixed.FromInt(amount)),
                     EffectKind.AreaStatModifier => new AreaStatusEffect(targetStep, areaSize, relation, Status(), turns),
+                    EffectKind.Shield => new GrantShieldEffect(targetStep, new ShieldStatus(statusId, label), Fixed.FromInt(amount), turns),
                     _ => new CooldownEffect(statusId, turns),
                 };
             }

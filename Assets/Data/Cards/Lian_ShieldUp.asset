@@ -18,20 +18,21 @@ MonoBehaviour:
   damageCoefficientPercent: 100
   targetSteps: []
   effects:
-  - kind: 6
-    amount: 20
+  - kind: 13
+    amount: 150
     targetStep: -1
     secondStep: 1
     ignoreDefense: 0
     healBasis: 0
-    stat: 6
+    stat: 5
     role: 0
     multiplyPercent: 100
-    turns: 1
+    turns: 2
     areaSize: 3
     relation: 0
+    label: 
   - kind: 5
-    amount: 20
+    amount: 15
     targetStep: -1
     secondStep: 1
     ignoreDefense: 0
@@ -42,9 +43,10 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
   tags: []
   copiesInDeck: 1
-  description: "\uC790\uC2E0 \uBC29\uC5B4\uB825 +20 (1\uD134), \uD604\uC7AC HP 20%
+  description: "\uC790\uC2E0 \uBCF4\uD638\uB9C9 150 (2\uD134), \uD604\uC7AC HP 15%
     \uD68C\uBCF5"
   ultimate: 0
   cutscene: {fileID: 0}

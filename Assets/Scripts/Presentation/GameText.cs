@@ -54,12 +54,18 @@ namespace ProjectS.Presentation
             _ => "일반",
         };
 
-        /// <summary>카드가 거는 능력치 증감은 효과 내용("공격력 +70")으로, 재사용 대기 표식은 "재사용 대기"로 보인다.</summary>
+        /// <summary>
+        /// 카드가 거는 능력치 증감은 효과 내용("공격력 +70", 이름이 있으면 "약점 노출: 방어력 ×0.7")으로,
+        /// 재사용 대기 표식은 "재사용 대기"로, 보호막은 "보호막"으로 보인다.
+        /// </summary>
         public static string Status(string id, PassiveCatalog catalog = null)
         {
             if (Statuses.TryGetValue(id, out var name)) return name;
-            if (catalog != null && catalog.TryGetStatus(id, out var behavior) && behavior is StatModifierStatus modifier)
-                return modifier.IsMarker ? "재사용 대기" : modifier.ToString();
+            if (catalog != null && catalog.TryGetStatus(id, out var behavior))
+            {
+                if (behavior is StatModifierStatus modifier) return modifier.IsMarker ? "재사용 대기" : modifier.ToString();
+                if (behavior is ShieldStatus shield) return shield.ToString();
+            }
             return id;
         }
     }

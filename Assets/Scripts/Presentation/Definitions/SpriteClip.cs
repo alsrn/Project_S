@@ -28,7 +28,11 @@ namespace ProjectS.Presentation.Definitions
         }
     }
 
-    /// <summary>캐릭터 한 명의 동작별 프레임 묶음. 비어 있는 동작은 전장 말 그림 그대로 둔다.</summary>
+    /// <summary>
+    /// 캐릭터 한 명의 동작별 프레임 묶음. 비어 있는 동작은 전장 말 그림 그대로 둔다.
+    /// 카드를 쓸 때의 동작 (BoardPresenter): 궁극기 카드 = ultimate, 피해 효과가 없는 카드 = skill, 그 밖 = attack.
+    /// skill·ultimate 가 비어 있으면 attack 을 쓴다.
+    /// </summary>
     [Serializable]
     public sealed class UnitAnimations
     {
@@ -37,5 +41,7 @@ namespace ProjectS.Presentation.Definitions
         public SpriteClip moveStart = new SpriteClip();
         public SpriteClip moveLoop = new SpriteClip();
         public SpriteClip moveStop = new SpriteClip();
+        public SpriteClip skill = new SpriteClip();
+        public SpriteClip ultimate = new SpriteClip();
     }
 }

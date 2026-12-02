@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ProjectS.Core;
 using ProjectS.Core.Actions;
 using ProjectS.Core.Rules;
+using ProjectS.Presentation.Definitions;
 using UnityEngine;
 
 namespace ProjectS.Presentation.Battle
@@ -90,8 +92,8 @@ namespace ProjectS.Presentation.Battle
 
             if (caster != null && action.Definition.Category == ActionCategory.Card)
             {
-                // 평타 애니메이션이 있으면 그 길이의 60% 쯤에서 맞는다 [임시 연출값]
-                var attack = caster.Animations?.attack;
+                // 동작 그림이 있으면 그 길이의 60% 쯤에서 맞는다 [임시 연출값]
+                var attack = CastMotion(caster, action, ultimate);
                 float windup = attack != null && !attack.IsEmpty ? Mathf.Clamp(attack.Duration * 0.6f, 0.2f, 0.8f) : 0.2f;
                 p.Steps.Add(new Step
                 {
@@ -121,6 +123,19 @@ namespace ProjectS.Presentation.Battle
             active.Add(p);
             Next(p);
             return p;
+        }
+
+        /// <summary>카드를 쓸 때의 동작: 궁극기 = ultimate, 피해 효과가 없는 카드 = skill, 그 밖 = attack (비어 있으면 attack).</summary>
+        private static SpriteClip CastMotion(UnitView caster, ActionInstance action, bool ultimate)
+        {
+            var anims = caster.Animations;
+            if (anims == null) return null;
+            SpriteClip pick = null;
+            if (ultimate) pick = anims.ultimate;
+            else if (action.Definition is CardActionDefinition card &&
+                     !card.Card.Skill.Effects.Any(e => e is DamageEffect || e is AreaFixedDamageEffect))
+                pick = anims.skill;
+            return pick != null && !pick.IsEmpty ? pick : anims.attack;
         }
 
         private void AddStep(Playback p, StateChange change, NumberRules numbers)
@@ -195,6 +210,25 @@ namespace ProjectS.Presentation.Battle
                     {
                         Duration = 0.12f,
                         Start = () => fx.Float(view.Center, GameText.Status(status.StatusId, built.Passives), new Color(0.85f, 0.6f, 1f)),
+                    });
+                    break;
+                }
+                case UnitStatusChanged shield when shield.Before.HasValue && shield.After.HasValue &&
+                                                   shield.After.Value.Amount < shield.Before.Value.Amount:
+                {
+                    // 보호막이 피해를 막았다 (양이 줄어든 변화). 기간이 끝나 사라지는 것은 양 변화 없이 바로 지워진다.
+                    var view = board.Unit(shield.Unit);
+                    if (view == null) return;
+                    long absorbed = numbers.ToDisplay(shield.Before.Value.Amount - shield.After.Value.Amount);
+                    p.Steps.Add(new Step
+                    {
+                        Duration = 0.25f,
+                        Start = () =>
+                        {
+                            view.Flash();
+                            view.PlayOnce(view.Animations?.hit);
+                            fx.Float(view.Center, $"보호막 -{absorbed}", new Color(0.85f, 0.92f, 1f));
+                        },
                     });
                     break;
                 }

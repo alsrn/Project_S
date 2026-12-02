@@ -24,7 +24,7 @@ MonoBehaviour:
     fromStep: -1
   effects:
   - kind: 6
-    amount: 40
+    amount: 30
     targetStep: 0
     secondStep: 1
     ignoreDefense: 0
@@ -35,8 +35,9 @@ MonoBehaviour:
     turns: 2
     areaSize: 3
     relation: 0
+    label: 
   - kind: 6
-    amount: 25
+    amount: 10
     targetStep: 0
     secondStep: 1
     ignoreDefense: 0
@@ -47,6 +48,7 @@ MonoBehaviour:
     turns: 2
     areaSize: 3
     relation: 0
+    label: 
   - kind: 6
     amount: 0
     targetStep: 0
@@ -59,6 +61,7 @@ MonoBehaviour:
     turns: 2
     areaSize: 3
     relation: 0
+    label: 
   - kind: 5
     amount: 400
     targetStep: 0
@@ -71,9 +74,10 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
   tags: []
   copiesInDeck: 1
-  description: "\uC544\uAD70 \uACF5\uACA9\uB825 +40\xB7\uBC29\uC5B4\uB825 +25, \uC8FC\uB294
+  description: "\uC544\uAD70 \uACF5\uACA9\uB825 +30\xB7\uBC29\uC5B4\uB825 +10, \uC8FC\uB294
     \uD53C\uD574 \xD71.5 (2\uD134), HP 400 \uD68C\uBCF5"
   ultimate: 1
   cutscene: {fileID: 0}

@@ -103,6 +103,7 @@ namespace ProjectS.Presentation.Editor
         private static readonly (string field, string folder)[] Clips =
         {
             ("attack", "Attack"), ("hit", "Hit"), ("moveStart", "MoveStart"), ("moveLoop", "MoveLoop"), ("moveStop", "MoveStop"),
+            ("skill", "Skill"), ("ultimate", "Ultimate"),
         };
 
         [MenuItem("Project S/아트/데이터에 아트 연결 (빈 칸만)")]
@@ -191,6 +192,18 @@ namespace ProjectS.Presentation.Editor
         }
 
         /// <summary>Anim/{동작}/ 폴더의 프레임을 이름 순서로 동작 칸에 넣는다 (빈 동작만, overwrite 면 모두).</summary>
+        /// <summary>프레임 목록이 모두 이 폴더의 그림(또는 지워져 빈 칸)인지.</summary>
+        private static bool FromFolder(SerializedProperty frames, string dir)
+        {
+            for (int i = 0; i < frames.arraySize; i++)
+            {
+                var sprite = frames.GetArrayElementAtIndex(i).objectReferenceValue;
+                if (sprite != null && !AssetDatabase.GetAssetPath(sprite).StartsWith(dir + "/")) return false;
+            }
+
+            return true;
+        }
+
         private static int Animations(UnitDefinitionAsset unit, string folder, bool overwrite)
         {
             int changed = 0;
@@ -198,13 +211,17 @@ namespace ProjectS.Presentation.Editor
             foreach (var (field, clipFolder) in Clips)
             {
                 var frames = so.FindProperty($"animations.{field}.frames");
-                if (frames == null || (!overwrite && frames.arraySize > 0)) continue;
+                if (frames == null) continue;
                 string dir = $"{folder}/{clipFolder}";
                 if (!AssetDatabase.IsValidFolder(dir)) continue;
                 var sprites = AssetDatabase.FindAssets("t:Sprite", new[] { dir })
                     .Select(AssetDatabase.GUIDToAssetPath).Distinct().OrderBy(Path.GetFileName)
                     .Select(AssetDatabase.LoadAssetAtPath<Sprite>).Where(s => s != null).ToList();
                 if (sprites.Count == 0) continue;
+                // 빈 칸만 채우되, 지금 프레임이 모두 이 폴더 것(자동 연결)이면 폴더 내용이 바뀐 대로 다시 채운다 (시트 교체로 프레임 수가 바뀜)
+                if (!overwrite && frames.arraySize > 0 && !FromFolder(frames, dir)) continue;
+                if (frames.arraySize == sprites.Count &&
+                    Enumerable.Range(0, sprites.Count).All(i => frames.GetArrayElementAtIndex(i).objectReferenceValue == sprites[i])) continue;
                 frames.arraySize = sprites.Count;
                 for (int i = 0; i < sprites.Count; i++) frames.GetArrayElementAtIndex(i).objectReferenceValue = sprites[i];
                 changed++;

@@ -17,6 +17,11 @@ namespace ProjectS.Core.Passives
         Attack,
         /// <summary>방어력. Subject 는 방어하는 쪽, Other 는 공격자.</summary>
         Defense,
+        /// <summary>
+        /// 받는 피해 배율 (약점 노출 ×2, 중독 스택 등). Damage 와 같이 Subject 는 공격자, Other 는 대상.
+        /// 방어력을 뺀 뒤에 적용한다 (DamageFormula.Card). Damage 는 '주는 피해'로 방어력을 빼기 전이다.
+        /// </summary>
+        DamageTaken,
     }
 
     /// <summary>무엇의 최종 수치를 구하는지. Subject 는 공격자·사용자, Other 는 대상 (없을 수 있음).</summary>

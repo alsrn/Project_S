@@ -22,9 +22,13 @@ namespace ProjectS.Core.Display
         public readonly GridCoord? Position;
         public readonly GridCoord? ProjectedPosition;
 
+        /// <summary>보호막 남은 양의 합 (현재 값).</summary>
+        public readonly long Shield;
+
         internal UnitDisplay(UnitId id, string name, Team team, long maxHp, long hp, long projectedHp, bool isDefeated,
-            bool projectedDefeated, GridCoord? position, GridCoord? projectedPosition)
+            bool projectedDefeated, GridCoord? position, GridCoord? projectedPosition, long shield = 0)
         {
+            Shield = shield;
             Id = id;
             Name = name;
             Team = team;
@@ -193,7 +197,8 @@ namespace ProjectS.Core.Display
                 var p = projected.Units.TryGet(u.Id, out var pu) ? pu : u;
                 units.Add(new UnitDisplay(u.Id, u.ToString(), u.Team,
                     numbers.ToDisplay(u.BaseStats.MaxHp), numbers.ToDisplay(u.Hp), numbers.ToDisplay(p.Hp),
-                    u.IsDefeated, p.IsDefeated, PositionOf(current, u.Id), PositionOf(projected, u.Id)));
+                    u.IsDefeated, p.IsDefeated, PositionOf(current, u.Id), PositionOf(projected, u.Id),
+                    numbers.ToDisplay(UnitState.ShieldTotal(u, manager.Passives))));
             }
 
             var mapObjects = new List<MapObjectDisplay>();

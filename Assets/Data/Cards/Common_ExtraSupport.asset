@@ -30,6 +30,7 @@ MonoBehaviour:
     turns: 1
     areaSize: 3
     relation: 0
+    label: 
   tags: []
   copiesInDeck: 1
   description: "\uCE74\uB4DC 2\uC7A5 \uBF51\uAE30"

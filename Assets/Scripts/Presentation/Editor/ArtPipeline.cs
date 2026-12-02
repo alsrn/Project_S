@@ -21,6 +21,9 @@ namespace ProjectS.Presentation.Editor
     ///   ani/sp/{캐릭터}/{평타|공격, 피격, 이동/출발·지속·종료}/*.png
     ///                                             → Art/Characters/{이름}/Anim/{Attack|Hit|MoveStart|MoveLoop|MoveStop}/00.png …
     ///     (프레임 이름은 숫자 순서대로 00, 01 … 로 바꾼다. '2.5', '`10' 같은 이름도 숫자로 읽는다)
+    ///   ani/dot_ani_{캐릭터}/{이름}_{동작}.png (스프라이트 시트, 128px 칸) → 같은 Anim/{동작}/ 에 칸을 잘라 00, 01 …
+    ///     동작: Attack, Hit, Move_Start, Move_Walking(→ MoveLoop), Move_Stop, Skill, Ultimate. 칸은 왼쪽 위부터 가로로 읽고
+    ///     빈 칸은 건너뛴다. 시트가 있는 동작은 sp 폴더보다 시트가 이긴다. 프레임 수가 줄면 남는 옛 프레임은 지운다.
     ///   규칙에 없는 새 PNG → Art/_Unsorted/(원본 경로). 옮길 곳을 정하면 아래 표에 더한다.
     /// 가져오지 않는 것: PSD 작업 파일, mp4 미리보기, effect(아티스트 확인 중), 맵 오브젝트(참고용),
     ///   01_상세파일/6 card (카드 그림은 Assets/Art/UI/Cards 에서 직접 관리).
@@ -85,6 +88,34 @@ namespace ProjectS.Presentation.Editor
             ["이동/도착"] = "MoveStop",
         };
 
+        /// <summary>ani/dot_ani_{키} 폴더 → 캐릭터 이름.</summary>
+        private static readonly Dictionary<string, string> SheetCharacters = new Dictionary<string, string>
+        {
+            ["clare"] = "Clare",
+            ["lian"] = "Lian",
+            ["ader"] = "Ader",
+            ["nika"] = "Nika",
+            ["katie"] = "Katie",
+            ["kano"] = "Kano",
+            ["melidia"] = "Melidia",
+        };
+
+        /// <summary>시트 파일 이름의 동작 부분(밑줄 빼고 소문자) → 동작 폴더.</summary>
+        private static readonly Dictionary<string, string> SheetClips = new Dictionary<string, string>
+        {
+            ["attack"] = "Attack",
+            ["hit"] = "Hit",
+            ["movestart"] = "MoveStart",
+            ["movewalking"] = "MoveLoop",
+            ["moveloop"] = "MoveLoop",
+            ["movestop"] = "MoveStop",
+            ["skill"] = "Skill",
+            ["ultimate"] = "Ultimate",
+        };
+
+        /// <summary>시트 한 칸의 크기 (px). 지금 받은 시트는 모두 128px 칸이다 [임시].</summary>
+        private const int SheetCell = 128;
+
         private static readonly (string from, string to)[] UiFolders =
         {
             ("01_상세파일/1 title/", "UI/Title/"),
@@ -148,6 +179,12 @@ namespace ProjectS.Presentation.Editor
 
             foreach (var pair in AnimationFrames(root)) plan[pair.Key] = pair.Value;
 
+            // 시트가 있는 동작은 sp 폴더의 프레임 대신 시트를 자른 프레임을 쓴다
+            var sheets = SheetFrames(root);
+            foreach (var clipDir in sheets.Keys)
+                foreach (var key in plan.Keys.Where(k => k.StartsWith(clipDir + "/")).ToList())
+                    plan.Remove(key);
+
             int copied = 0;
             string project = Path.GetDirectoryName(Application.dataPath);
             foreach (var pair in plan)
@@ -157,6 +194,28 @@ namespace ProjectS.Presentation.Editor
                 Directory.CreateDirectory(Path.GetDirectoryName(full));
                 File.Copy(pair.Value, full, true);
                 copied++;
+            }
+
+            foreach (var sheet in sheets)
+            {
+                string dir = Path.Combine(project, sheet.Key);
+                Directory.CreateDirectory(dir);
+                for (int i = 0; i < sheet.Value.Count; i++)
+                {
+                    string full = Path.Combine(dir, $"{i:00}.png");
+                    if (File.Exists(full) && File.ReadAllBytes(full).SequenceEqual(sheet.Value[i])) continue;
+                    File.WriteAllBytes(full, sheet.Value[i]);
+                    copied++;
+                }
+
+                // 프레임 수가 줄었으면 남는 옛 프레임을 지운다 (두 자리 숫자 이름만)
+                foreach (var old in Directory.GetFiles(dir, "*.png"))
+                {
+                    string stem = Path.GetFileNameWithoutExtension(old);
+                    if (!Regex.IsMatch(stem, @"^\d\d$") || int.Parse(stem) < sheet.Value.Count) continue;
+                    File.Delete(old);
+                    if (File.Exists(old + ".meta")) File.Delete(old + ".meta");
+                }
             }
 
             AssetDatabase.Refresh();
@@ -212,6 +271,73 @@ namespace ProjectS.Presentation.Editor
             }
 
             return result;
+        }
+
+        /// <summary>ani/dot_ani_{캐릭터}/*.png 시트를 칸마다 잘라 PNG 바이트로. 키는 Anim/{동작} 폴더 (Assets/… 경로).</summary>
+        private static Dictionary<string, List<byte[]>> SheetFrames(string root)
+        {
+            var result = new Dictionary<string, List<byte[]>>();
+            string ani = Path.Combine(root, "ani");
+            if (!Directory.Exists(ani)) return result;
+
+            foreach (var characterDir in Directory.GetDirectories(ani, "dot_ani_*"))
+            {
+                string key = Path.GetFileName(characterDir).Substring("dot_ani_".Length).ToLowerInvariant();
+                if (!SheetCharacters.TryGetValue(key, out var name)) continue;
+                foreach (var file in Directory.GetFiles(characterDir, "*.png"))
+                {
+                    string stem = Path.GetFileNameWithoutExtension(file).Normalize(NormalizationForm.FormC);
+                    int cut = stem.IndexOf('_');
+                    string motion = (cut >= 0 ? stem.Substring(cut + 1) : stem).Replace("_", "").ToLowerInvariant();
+                    if (!SheetClips.TryGetValue(motion, out var clip))
+                    {
+                        Debug.LogWarning($"[아트] 동작을 모르는 시트라 건너뜀: {file}");
+                        continue;
+                    }
+
+                    var frames = SliceSheet(file);
+                    if (frames.Count > 0) result[$"{ArtRoot}/Characters/{name}/Anim/{clip}"] = frames;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>시트를 SheetCell 칸으로 잘라 왼쪽 위부터 가로로 읽는다. 완전히 투명한 칸은 건너뛴다.</summary>
+        private static List<byte[]> SliceSheet(string file)
+        {
+            var frames = new List<byte[]>();
+            var sheet = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            var cell = new Texture2D(SheetCell, SheetCell, TextureFormat.RGBA32, false);
+            try
+            {
+                if (!sheet.LoadImage(File.ReadAllBytes(file))) return frames;
+                if (sheet.width % SheetCell != 0 || sheet.height % SheetCell != 0)
+                {
+                    Debug.LogWarning($"[아트] 시트 크기가 {SheetCell}px 칸으로 나뉘지 않아 건너뜀: {file} ({sheet.width}×{sheet.height})");
+                    return frames;
+                }
+
+                int columns = sheet.width / SheetCell, rows = sheet.height / SheetCell;
+                for (int row = 0; row < rows; row++)
+                for (int col = 0; col < columns; col++)
+                {
+                    // 텍스처 좌표는 왼쪽 아래가 원점이다
+                    var pixels = sheet.GetPixels(col * SheetCell, sheet.height - (row + 1) * SheetCell, SheetCell, SheetCell)
+                        .Select(c => (Color32)c).ToArray();
+                    if (pixels.All(p => p.a == 0)) continue;
+                    cell.SetPixels32(pixels);
+                    cell.Apply();
+                    frames.Add(cell.EncodeToPNG());
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sheet);
+                UnityEngine.Object.DestroyImmediate(cell);
+            }
+
+            return frames;
         }
 
         private static double FrameNumber(string path)

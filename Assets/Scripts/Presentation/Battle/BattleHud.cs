@@ -57,6 +57,8 @@ namespace ProjectS.Presentation.Battle
         public string Name;
         public bool Ally;
         public long Hp, ProjectedHp, MaxHp, Attack, Defense;
+        /// <summary>보호막 남은 양의 합</summary>
+        public long Shield;
         public string Move;
         public Sprite Portrait;
         /// <summary>true 면 스탠딩 일러스트를 얼굴 기준으로 자른다 (Face, FaceSize), false 면 그림 그대로 (적 도트).</summary>
@@ -72,7 +74,7 @@ namespace ProjectS.Presentation.Battle
         public readonly List<(string name, string kind, int turns, int stacks)> Statuses = new List<(string, string, int, int)>();
 
         public string Signature =>
-            $"{Name}|{Ally}|{Hp}|{ProjectedHp}|{MaxHp}|{Attack}|{Defense}|{Move}|{(Portrait != null ? Portrait.GetInstanceID() : 0)}|" +
+            $"{Name}|{Ally}|{Hp}|{ProjectedHp}|{MaxHp}|{Shield}|{Attack}|{Defense}|{Move}|{(Portrait != null ? Portrait.GetInstanceID() : 0)}|" +
             $"{string.Join(",", Passives)}|{PassiveUnknown}|{string.Join(",", Statuses)}|{string.Join(",", Stacks)}";
     }
 
@@ -361,8 +363,15 @@ namespace ProjectS.Presentation.Battle
             var bar = UiKit.Panel("HpBar", infoGroup, new Color(0.06f, 0.08f, 0.1f, 0.95f));
             bar.raycastTarget = false;
             UiKit.At(bar.rectTransform, 64, 985, 288, 30);
-            float max = Mathf.Max(1, info.MaxHp);
+            // 보호막은 HP 뒤에 흰 칸으로 잇는다 (HP + 보호막이 최대 HP 를 넘으면 막대 전체를 그 합에 맞춘다)
+            float max = Mathf.Max(1, Mathf.Max(info.MaxHp, info.Hp + info.Shield));
             float now = Mathf.Clamp01(info.Hp / max), after = Mathf.Clamp01(Mathf.Min(info.Hp, info.ProjectedHp) / max);
+            if (info.Shield > 0)
+            {
+                var shield = UiKit.Panel("Shield", bar.transform, new Color(0.92f, 0.95f, 1f, 0.95f));
+                shield.raycastTarget = false;
+                shield.rectTransform.Place(new Vector2(now, 0), new Vector2(Mathf.Clamp01(now + info.Shield / max), 1));
+            }
             var lost = UiKit.Panel("Projected", bar.transform, new Color(0.95f, 0.78f, 0.25f));
             lost.raycastTarget = false;
             lost.rectTransform.Place(Vector2.zero, new Vector2(now, 1));
@@ -373,7 +382,8 @@ namespace ProjectS.Presentation.Battle
             name.fontStyle = FontStyle.Bold;
             name.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(10, 0), Vector2.zero);
             name.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.7f);
-            var hp = UiKit.Label(bar.transform, info.ProjectedHp != info.Hp ? $"<color=#f3c04d>{info.ProjectedHp}</color> / {info.MaxHp}" : $"{info.Hp} / {info.MaxHp}",
+            string shieldText = info.Shield > 0 ? $" <color=#e8f0ff>(+{info.Shield})</color>" : "";
+            var hp = UiKit.Label(bar.transform, (info.ProjectedHp != info.Hp ? $"<color=#f3c04d>{info.ProjectedHp}</color> / {info.MaxHp}" : $"{info.Hp} / {info.MaxHp}") + shieldText,
                 14, TextAnchor.MiddleRight);
             hp.rectTransform.Place(Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-8, 0));
             hp.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
