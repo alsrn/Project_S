@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ProjectS.Presentation.Definitions
@@ -73,5 +75,25 @@ namespace ProjectS.Presentation.Definitions
         [Tooltip("결산: 캐릭터 뒤 빛 (kajari_characterback)")] public Sprite resultCharacterBack;
         [Tooltip("결산: '달성 목표' 글자 (complete_target)")] public Sprite resultObjectiveTitle;
         [Tooltip("결산: 달성한 목표 표시 (complete)")] public Sprite resultObjectiveDone;
+
+        [Header("패시브 아이콘")]
+        [Tooltip("패시브 ID → 아이콘 (흰 그림, 투명 배경). 원본 ArtSources/Passive/{캐릭터}.png → Assets/Art/UI/Passives. 비우면 이름 글자")]
+        public List<PassiveIcon> passiveIcons = new List<PassiveIcon>();
+
+        /// <summary>패시브 아이콘. 없으면 null.</summary>
+        public Sprite PassiveIconOf(string passiveId)
+        {
+            foreach (var entry in passiveIcons)
+                if (entry != null && entry.passiveId == passiveId)
+                    return entry.icon;
+            return null;
+        }
+
+        [Serializable]
+        public sealed class PassiveIcon
+        {
+            [Tooltip("패시브 ID (frenzy, indomitable, acute-poison …)")] public string passiveId;
+            public Sprite icon;
+        }
     }
 }

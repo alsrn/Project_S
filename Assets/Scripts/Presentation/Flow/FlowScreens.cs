@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ProjectS.Core.State;
 using ProjectS.Presentation.Battle;
 using ProjectS.Presentation.Definitions;
 using ProjectS.Presentation.Ui;
@@ -35,17 +36,85 @@ namespace ProjectS.Presentation.Flow
         /// 화면 위에 뜨는 창 (캐릭터 편성·덱 변경): 뒤를 어둡게 덮고, 창 배경(popupBackground, 1683×805)을 (118,130) 에 둔다.
         /// 왼쪽 위에 뒤로 화살표 + 제목. 돌려주는 창 안 좌표는 창의 왼쪽 위 기준이다.
         /// </summary>
-        protected RectTransform BuildPopup(UiSkinAsset skin, string title, Action onBack)
+        protected RectTransform BuildPopup(UiSkinAsset skin, string title, Action onBack) =>
+            BuildWindow(skin, title, onBack, 118, 130, 1683, 805, true);
+
+        /// <summary>
+        /// 화면 위에 뜨는 창의 공통 틀: 뒤를 어둡게 덮고, (x, y) 에 w×h 창, 왼쪽 위에 뒤로 화살표 + 제목. Esc = 뒤로.
+        /// 창 배경 그림(popupBackground)은 1683×805 크기라 큰 창(skinned)에만 입힌다.
+        /// </summary>
+        protected RectTransform BuildWindow(UiSkinAsset skin, string title, Action onBack, float x, float y, float w, float h, bool skinned = false,
+            int titleSize = 52)
         {
             popupBack = onBack;
             var root = BuildCanvas(skin, 30);
             UiKit.Panel("Dim", root, new Color(0, 0, 0, 0.55f)).rectTransform.Fill();
-            var panel = UiKit.Panel("Window", root, new Color(0.13f, 0.13f, 0.14f, 0.97f)).Skin(Skin.popupBackground);
-            At(panel.rectTransform, 118, 130, 1683, 805);
-            if (Skin.popupBackground == null)
-                At(UiKit.Panel("Strip", panel.transform, new Color(0.93f, 0.93f, 0.93f)).rectTransform, 0, 0, 1683, 18);
-            BackHeader(panel.rectTransform, title, 42, 44, onBack, 52);
+            var panel = UiKit.Panel("Window", root, new Color(0.13f, 0.13f, 0.14f, 0.97f));
+            if (skinned) panel.Skin(Skin.popupBackground);
+            At(panel.rectTransform, x, y, w, h);
+            if (!skinned || Skin.popupBackground == null)
+                At(UiKit.Panel("Strip", panel.transform, new Color(0.93f, 0.93f, 0.93f)).rectTransform, 0, 0, w, 18);
+            BackHeader(panel.rectTransform, title, 42, 44, onBack, titleSize);
             return panel.rectTransform;
+        }
+
+        /// <summary>
+        /// 캐릭터·몹 정보 칸 (캐릭터 편성 창의 가운데 칸, 338×578): 이름, 부제(역할·등급), 패시브 표식, 그림, 능력치 줄.
+        /// 스탠딩 일러스트가 없으면(몹) 말 그림을 비율대로 넣는다.
+        /// </summary>
+        /// <param name="passives">보여 줄 패시브 이름 (몹은 발견한 것만, 6.3)</param>
+        /// <param name="passiveUnknown">패시브 칸을 '?' 로 (발견한 패시브가 없는 몹)</param>
+        /// <param name="passiveIcon">패시브 표식 자리의 아이콘 (없으면 '패시브' 글자)</param>
+        protected static void UnitDetail(RectTransform detail, UnitDefinitionAsset unit, string subtitle, IReadOnlyList<string> passives,
+            bool passiveUnknown, Sprite passiveIcon = null)
+        {
+            Bold(UiKit.Label(detail, unit.DisplayName, 46)).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(37, -88), new Vector2(-70, -18));
+            if (!string.IsNullOrEmpty(subtitle))
+                Bold(UiKit.Label(detail, subtitle, 24)).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(37, -126), new Vector2(-20, -90));
+            if (passives.Count > 0)
+            {
+                var badge = UiKit.Panel("Passive", detail, new Color(0.24f, 0.24f, 0.26f));
+                badge.rectTransform.PlaceAt(new Vector2(1, 1), new Vector2(-32, -28), new Vector2(46, 46));
+                if (passiveIcon != null)
+                    UiKit.Picture(badge.transform, passiveIcon, Color.clear).rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(3, 3), new Vector2(-3, -3));
+                else Bold(UiKit.Label(badge.transform, "패시브", 11, TextAnchor.MiddleCenter)).rectTransform.Fill();
+            }
+
+            RectTransform box;
+            if (unit.Portrait == null && unit.BoardSprite != null)
+            {
+                box = UiKit.Panel("Back", detail, new Color(0.2f, 0.2f, 0.21f)).rectTransform;
+                var art = UiKit.Picture(box, unit.BoardSprite, unit.Color);
+                art.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(16, 16), new Vector2(-16, -16));
+            }
+            else
+            {
+                var portrait = PortraitCrop.Create(detail, unit.Portrait, unit.PortraitFace, unit.PortraitFaceSize, new Vector2(0.55f, 0.78f), 0.26f,
+                    unit.Color * 0.6f);
+                box = portrait.GetComponent<RectTransform>();
+                UiKit.Panel("Back", box, new Color(0.2f, 0.2f, 0.21f)).rectTransform.Fill();
+                box.GetChild(box.childCount - 1).SetAsFirstSibling();
+            }
+
+            box.Place(new Vector2(0, 1), Vector2.one, new Vector2(37, -336), new Vector2(-33, -141));
+
+            var rows = new List<(string, string)>
+            {
+                ("공격력", unit.Attack.ToString()),
+                ("체력", unit.MaxHp.ToString()),
+                ("이동 범위", unit.MoveTiles.ToString()),
+                ("방어력", unit.Defense.ToString()),
+                ("공격 범위", $"{unit.AttackAreaSize}X{unit.AttackAreaSize}"),
+            };
+            if (passiveUnknown) rows.Add(("패시브", "?"));
+            else if (passives.Count > 0) rows.Add(("패시브", string.Join(", ", passives)));
+            for (int i = 0; i < rows.Count; i++)
+            {
+                float top = 352 + i * 36;
+                UiKit.Label(detail, rows[i].Item1, 21).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(37, -top - 34), new Vector2(-20, -top));
+                UiKit.Label(detail, rows[i].Item2, 21, TextAnchor.MiddleRight).rectTransform
+                    .Place(new Vector2(0, 1), Vector2.one, new Vector2(120, -top - 34), new Vector2(-33, -top));
+            }
         }
 
         /// <summary>뒤로 화살표 + 제목 (누르면 뒤로). 시안의 화살표·제목 그림은 검은 글자라(시안에서 흰색으로 덧칠) 흰 글자로 그린다.</summary>
@@ -177,6 +246,9 @@ namespace ProjectS.Presentation.Flow
         public event Action ResetRequested;
         public event Action ToTitle;
 
+        /// <summary>몹 정보의 몹을 눌렀다 (몹, 마릿수).</summary>
+        public event Action<UnitDefinitionAsset, int> MobClicked;
+
         /// <summary>창(캐릭터 편성·덱 변경)이 떠 있으면 Esc 를 이 화면이 받지 않는다.</summary>
         public Func<bool> EscapeBlocked { get; set; }
 
@@ -285,11 +357,14 @@ namespace ProjectS.Presentation.Flow
             foreach (var group in stage.Enemies.Where(e => e.unit != null).GroupBy(e => e.unit))
             {
                 var unit = group.Key;
-                var box = UiKit.Panel("Mob", mobs, new Color(0.13f, 0.13f, 0.14f));
+                int n = group.Count();
+                // 누르면 캐릭터 편성 창의 정보 칸처럼 몹 정보 창을 띄운다 (2026-12-19 피드백)
+                var box = UiKit.Button(mobs, "", () => MobClicked?.Invoke(unit, n)).image;
+                box.color = new Color(0.13f, 0.13f, 0.14f);
                 box.rectTransform.PlaceAt(new Vector2(0, 0), new Vector2(18 + slot * 70, 14), new Vector2(58, 58));
                 var pic = UiKit.Picture(box.transform, unit.BoardSprite, unit.Color);
                 pic.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(3, 3), new Vector2(-3, -3));
-                var count = UiKit.Label(box.transform, $"×{group.Count()}", 15, TextAnchor.LowerRight);
+                var count = UiKit.Label(box.transform, $"×{n}", 15, TextAnchor.LowerRight);
                 count.rectTransform.Place(Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-2, 0));
                 count.gameObject.AddComponent<Outline>().effectColor = Color.black;
                 slot++;
@@ -315,8 +390,11 @@ namespace ProjectS.Presentation.Flow
     }
 
     /// <summary>
-    /// 캐릭터 편성 창 (시안 CharaterSelectExample): 왼쪽 출전 인원, 가운데 고른 캐릭터의 정보, 오른쪽 캐릭터 목록.
-    /// 목록을 누르면 정보가 바뀌고, 자리가 있으면 출전에 더한다. 출전 칸을 누르면 뺀다. 고른 순서 = 슬롯 순서 = 배치 순서 (12.5).
+    /// 캐릭터 편성 창: 가운데는 고른 캐릭터의 정보. 좌우 배치는 두 가지이고 게임 데이터 목록의 partyLayout 으로 고른다 [팀 결정 대기].
+    /// - 시안(Mockup, CharaterSelectExample): 왼쪽 출전 인원(카드), 오른쪽 캐릭터 목록(얼굴 띠). 목록을 누르면 출전 카드가 생긴다.
+    /// - 반대(Reversed, 2026-12-19 피드백): 왼쪽 캐릭터 목록(카드), 오른쪽 출전 인원(얼굴 띠). 카드를 누르면 출전 띠가 생긴다.
+    /// 어느 쪽이든 캐릭터 목록을 누르면 정보가 바뀌고 자리가 있으면 출전에 더한다. 출전 칸을 누르면 뺀다.
+    /// 고른 순서 = 슬롯 순서 = 배치 순서 (12.5). F3 = 배치를 바꿔 다시 그린다 (비교용, 저장 안 됨).
     /// </summary>
     public sealed class PartyScreen : FlowScreen
     {
@@ -324,67 +402,100 @@ namespace ProjectS.Presentation.Flow
         public event Action<List<UnitDefinitionAsset>> DeckRequested;
         public event Action Back;
 
+        /// <summary>F3: 배치를 바꿔 달라 (지금 고른 출전 인원을 넘긴다).</summary>
+        public event Action<List<UnitDefinitionAsset>> LayoutToggleRequested;
+
+        private static readonly Color PickedColor = new Color(0.3f, 0.65f, 1f);
+
         private readonly List<UnitDefinitionAsset> picked = new List<UnitDefinitionAsset>();
-        private readonly List<(UnitDefinitionAsset unit, bool unlocked, Image line)> roster = new List<(UnitDefinitionAsset, bool, Image)>();
-        private RectTransform pickedGrid;
+
+        /// <summary>캐릭터 목록: 캐릭터, 해금 여부, 출전 표시 (시안 = 띠의 밑줄 / 반대 = 카드의 테두리·순서).</summary>
+        private readonly List<(UnitDefinitionAsset unit, bool unlocked, Image line, Outline frame, Text order)> roster =
+            new List<(UnitDefinitionAsset, bool, Image, Outline, Text)>();
+
+        private PartyLayout layout;
+        private RectTransform pickedArea;
         private RectTransform detail;
         private Text countText;
         private Button confirm;
         private UnitDefinitionAsset shown;
         private int size;
 
-        public static PartyScreen Create(GameCatalogAsset catalog, int stageIndex, IEnumerable<UnitDefinitionAsset> initial)
+        // 1920×1080 창 안 좌표: 왼쪽 큰 칸, 가운데 정보, 오른쪽 띠 칸
+        private const float LeftX = 47, LeftY = 125, LeftW = 820, LeftH = 578;
+        private const float RightX = 1302, RightY = 122, RightW = 335, RightH = 578;
+        private const float StripX = 1323, StripW = 295, StripH = 46, StripStep = 81;
+
+        public static PartyScreen Create(GameCatalogAsset catalog, int stageIndex, IEnumerable<UnitDefinitionAsset> initial, PartyLayout layout)
         {
             var screen = new GameObject("Party").AddComponent<PartyScreen>();
+            screen.layout = layout;
             var stage = catalog.Stages[stageIndex];
             var panel = screen.BuildPopup(catalog.UiSkin, "캐릭터 편성", () => screen.Back?.Invoke());
 
+            var units = new List<(UnitDefinitionAsset unit, bool open)>();
             for (int i = 0; i < catalog.Characters.Count; i++)
                 if (catalog.Characters[i] != null)
-                    screen.roster.Add((catalog.Characters[i], catalog.IsUnlocked(i, stageIndex), null));
-            int unlocked = screen.roster.Count(r => r.unlocked);
-            screen.size = Math.Min(stage.PartySize, unlocked);
+                    units.Add((catalog.Characters[i], catalog.IsUnlocked(i, stageIndex)));
+            screen.size = Math.Min(stage.PartySize, units.Count(u => u.open));
             foreach (var unit in initial)
-                if (screen.roster.Any(r => r.unit == unit && r.unlocked) && screen.picked.Count < screen.size && !screen.picked.Contains(unit))
+                if (units.Any(u => u.unit == unit && u.open) && screen.picked.Count < screen.size && !screen.picked.Contains(unit))
                     screen.picked.Add(unit);
 
-            // 왼쪽: 출전 인원
-            At(UiKit.Panel("Picked", panel, new Color(0.08f, 0.08f, 0.09f)).rectTransform, 47, 125, 820, 578);
-            var header = UiKit.Panel("Header", panel, new Color(0.86f, 0.86f, 0.88f));
-            At(header.rectTransform, 47, 125, 820, 34);
-            screen.countText = Bold(UiKit.Label(header.transform, "", 24, TextAnchor.MiddleLeft, new Color(0.1f, 0.1f, 0.12f)));
-            screen.countText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 0), Vector2.zero);
-            screen.pickedGrid = At(UiKit.Rect("Grid", panel), 82, 198, 760, 490);
-            var grid = screen.pickedGrid.gameObject.AddComponent<GridLayoutGroup>();
+            bool mockup = layout == PartyLayout.Mockup;
+
+            // 왼쪽 큰 칸: 시안 = 출전 인원 카드(Refresh 가 다시 그림), 반대 = 캐릭터 목록 카드
+            At(UiKit.Panel("Left", panel, new Color(0.08f, 0.08f, 0.09f)).rectTransform, LeftX, LeftY, LeftW, LeftH);
+            var leftHeader = UiKit.Panel("Header", panel, new Color(0.86f, 0.86f, 0.88f));
+            At(leftHeader.rectTransform, LeftX, LeftY, LeftW, 34);
+            var leftTitle = Bold(UiKit.Label(leftHeader.transform, "캐릭터 목록", 24, TextAnchor.MiddleLeft, new Color(0.1f, 0.1f, 0.12f)));
+            leftTitle.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 0), Vector2.zero);
+            var gridRect = At(UiKit.Rect("Grid", panel), 82, 198, 760, 490);
+            var grid = gridRect.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(147, 225);
             grid.spacing = new Vector2(32, 25);
 
             // 가운데: 정보
             screen.detail = At(UiKit.Panel("Detail", panel, new Color(0.1f, 0.1f, 0.11f)).rectTransform, 912, 122, 338, 578);
 
-            // 오른쪽: 목록
-            At(UiKit.Panel("Roster", panel, new Color(0.1f, 0.1f, 0.11f)).rectTransform, 1302, 122, 335, 578);
-            for (int i = 0; i < screen.roster.Count; i++)
+            // 오른쪽 띠 칸: 시안 = 캐릭터 목록 띠, 반대 = 출전 인원 띠(Refresh 가 다시 그림, 위에 인원 머리줄)
+            At(UiKit.Panel("Right", panel, new Color(0.1f, 0.1f, 0.11f)).rectTransform, RightX, RightY, RightW, RightH);
+
+            if (mockup)
             {
-                var (unit, open, _) = screen.roster[i];
-                var row = UiKit.Button(panel, "", () => screen.Pick(unit));
-                row.image.color = new Color(0.16f, 0.16f, 0.17f);
-                var rect = At((RectTransform)row.transform, 1323, 148 + i * 81, 295, 46);
-                var face = PortraitCrop.Create(rect, unit.Portrait, unit.PortraitFace, unit.PortraitFaceSize, new Vector2(0.5f, 0.5f), 1.1f, Color.clear);
-                face.GetComponent<RectTransform>().Place(new Vector2(0.55f, 0), Vector2.one);
-                var label = row.GetComponentInChildren<Text>();
-                label.text = unit.DisplayName;
-                label.fontSize = 28;
-                label.fontStyle = FontStyle.Bold;
-                label.alignment = TextAnchor.MiddleLeft;
-                label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(22, 0), Vector2.zero);
-                label.transform.SetAsLastSibling();
-                label.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
-                var line = UiKit.Panel("Line", rect, new Color(0.3f, 0.65f, 1f));
-                line.rectTransform.Place(Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 3));
-                line.raycastTarget = false;
-                if (!open) row.image.color = new Color(0.1f, 0.1f, 0.1f);
-                screen.roster[i] = (unit, open, line);
+                screen.countText = leftTitle;
+                screen.pickedArea = gridRect;
+                for (int i = 0; i < units.Count; i++)
+                {
+                    var (unit, open) = units[i];
+                    var u = unit;
+                    var row = Strip(panel, unit, () => screen.Pick(u), StripX, 148 + i * StripStep, open);
+                    var line = UiKit.Panel("Line", row.transform, PickedColor);
+                    line.rectTransform.Place(Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 3));
+                    line.raycastTarget = false;
+                    screen.roster.Add((unit, open, line, null, null));
+                }
+            }
+            else
+            {
+                var count = UiKit.Panel("Header", panel, new Color(0.86f, 0.86f, 0.88f));
+                At(count.rectTransform, RightX, RightY, RightW, 34);
+                screen.countText = Bold(UiKit.Label(count.transform, "", 24, TextAnchor.MiddleLeft, new Color(0.1f, 0.1f, 0.12f)));
+                screen.countText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 0), Vector2.zero);
+                screen.pickedArea = At(UiKit.Rect("List", panel), StripX, 178, StripW, 510);
+                foreach (var (unit, open) in units)
+                {
+                    var u = unit;
+                    var cell = Card(gridRect, unit, () => screen.Pick(u), open);
+                    // 출전 표시: 파란 테두리 + 오른쪽 위 순서
+                    var frame = cell.gameObject.AddComponent<Outline>();
+                    frame.effectColor = PickedColor;
+                    frame.effectDistance = new Vector2(4, -4);
+                    var order = Bold(UiKit.Label(cell.transform, "", 26, TextAnchor.UpperRight, PickedColor));
+                    order.rectTransform.Place(Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-10, -6));
+                    order.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+                    screen.roster.Add((unit, open, null, frame, order));
+                }
             }
 
             var deck = UiKit.ImageButton(panel, screen.Skin.deckChangeButton, "덱 변경", () => screen.DeckRequested?.Invoke(screen.picked.ToList()), 26);
@@ -392,9 +503,62 @@ namespace ProjectS.Presentation.Flow
             screen.confirm = UiKit.ImageButton(panel, screen.Skin.confirmButton, "확인", () => screen.Confirmed?.Invoke(screen.picked.ToList()), 26);
             At((RectTransform)screen.confirm.transform, 853, 727, 152, 62);
 
-            screen.shown = screen.picked.FirstOrDefault() ?? screen.roster.Select(r => r.unit).FirstOrDefault();
+            screen.shown = screen.picked.FirstOrDefault() ?? units.Select(u => u.unit).FirstOrDefault();
             screen.Refresh();
             return screen;
+        }
+
+        /// <summary>Esc = 뒤로 (공통), F3 = 배치 바꾸기.</summary>
+        protected override void Update()
+        {
+            base.Update();
+            var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.f3Key.wasPressedThisFrame) LayoutToggleRequested?.Invoke(picked.ToList());
+        }
+
+        /// <summary>캐릭터 카드 (147×225 칸): 상반신, 아래 왼쪽에 이름. 잠긴 캐릭터는 어둡게 + '잠김'.</summary>
+        private static Button Card(Transform grid, UnitDefinitionAsset unit, Action onClick, bool open = true)
+        {
+            var cell = UiKit.Button(grid, "", onClick);
+            cell.image.color = new Color(0.13f, 0.13f, 0.14f);
+            var crop = PortraitCrop.Create(cell.transform, unit.Portrait, unit.PortraitFace, unit.PortraitFaceSize, new Vector2(0.5f, 0.8f), 0.2f,
+                unit.Color * 0.6f);
+            crop.GetComponent<RectTransform>().Fill();
+            if (!open)
+            {
+                var shade = UiKit.Panel("Locked", cell.transform, new Color(0, 0, 0, 0.55f));
+                shade.rectTransform.Fill();
+                shade.raycastTarget = false;
+            }
+
+            var label = cell.GetComponentInChildren<Text>();
+            label.text = open ? unit.DisplayName : $"{unit.DisplayName}\n<size=18><color=#e07070>잠김</color></size>";
+            label.fontSize = 26;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.LowerLeft;
+            label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 10), Vector2.zero);
+            label.transform.SetAsLastSibling();
+            label.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+            return cell;
+        }
+
+        /// <summary>얼굴 띠 (295×46): 왼쪽에 이름, 오른쪽에 얼굴. 잠긴 캐릭터는 어두운 띠.</summary>
+        private static Button Strip(Transform parent, UnitDefinitionAsset unit, Action onClick, float x, float y, bool open = true)
+        {
+            var row = UiKit.Button(parent, "", onClick);
+            row.image.color = open ? new Color(0.16f, 0.16f, 0.17f) : new Color(0.1f, 0.1f, 0.1f);
+            var rect = At((RectTransform)row.transform, x, y, StripW, StripH);
+            var face = PortraitCrop.Create(rect, unit.Portrait, unit.PortraitFace, unit.PortraitFaceSize, new Vector2(0.5f, 0.5f), 1.1f, Color.clear);
+            face.GetComponent<RectTransform>().Place(new Vector2(0.55f, 0), Vector2.one);
+            var label = row.GetComponentInChildren<Text>();
+            label.text = unit.DisplayName;
+            label.fontSize = 28;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleLeft;
+            label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(22, 0), Vector2.zero);
+            label.transform.SetAsLastSibling();
+            label.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
+            return row;
         }
 
         private void Pick(UnitDefinitionAsset unit)
@@ -416,63 +580,52 @@ namespace ProjectS.Presentation.Flow
         {
             countText.text = $"출전인원 {picked.Count}/{size}";
             confirm.interactable = picked.Count == size;
-            foreach (var (unit, _, line) in roster) line.enabled = picked.Contains(unit);
-
-            foreach (Transform child in pickedGrid) Destroy(child.gameObject);
-            foreach (var unit in picked)
+            foreach (var (unit, _, line, frame, order) in roster)
             {
-                var u = unit;
-                var cell = UiKit.Button(pickedGrid, "", () => Remove(u));
-                cell.image.color = new Color(0.13f, 0.13f, 0.14f);
-                var crop = PortraitCrop.Create(cell.transform, unit.Portrait, unit.PortraitFace, unit.PortraitFaceSize, new Vector2(0.5f, 0.8f), 0.2f, unit.Color * 0.6f);
-                crop.GetComponent<RectTransform>().Fill();
-                var label = cell.GetComponentInChildren<Text>();
-                label.text = unit.DisplayName;
-                label.fontSize = 26;
-                label.fontStyle = FontStyle.Bold;
-                label.alignment = TextAnchor.LowerLeft;
-                label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14, 10), Vector2.zero);
-                label.transform.SetAsLastSibling();
-                label.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+                int index = picked.IndexOf(unit);
+                if (line != null) line.enabled = index >= 0;
+                if (frame != null) frame.enabled = index >= 0;
+                if (order != null) order.text = index >= 0 ? (index + 1).ToString() : "";
+            }
+
+            foreach (Transform child in pickedArea) Destroy(child.gameObject);
+            if (layout == PartyLayout.Mockup)
+            {
+                // 출전 카드: 고른 순서대로
+                foreach (var unit in picked)
+                {
+                    var u = unit;
+                    Card(pickedArea, unit, () => Remove(u));
+                }
+            }
+            else
+            {
+                // 출전 띠: 고른 순서대로, 남은 자리는 빈 띠
+                for (int i = 0; i < size; i++)
+                {
+                    float top = i * StripStep;
+                    if (i < picked.Count)
+                    {
+                        var unit = picked[i];
+                        var row = Strip(pickedArea, unit, () => Remove(unit), 0, top);
+                        var line = UiKit.Panel("Line", row.transform, PickedColor);
+                        line.rectTransform.Place(Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 3));
+                        line.raycastTarget = false;
+                        continue;
+                    }
+
+                    var empty = UiKit.Panel("Empty", pickedArea, new Color(0.13f, 0.13f, 0.14f));
+                    At(empty.rectTransform, 0, top, StripW, StripH);
+                    UiKit.Label(empty.transform, "비어 있음", 20, TextAnchor.MiddleLeft, UiKit.MutedText).rectTransform
+                        .Place(Vector2.zero, Vector2.one, new Vector2(22, 0), Vector2.zero);
+                }
             }
 
             foreach (Transform child in detail) Destroy(child.gameObject);
             if (shown == null) return;
-            Bold(UiKit.Label(detail, shown.DisplayName, 46)).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(37, -88), new Vector2(-70, -18));
             bool open = roster.Any(r => r.unit == shown && r.unlocked);
-            string role = open ? shown.RoleName : "<color=#e07070>잠김</color>";
-            if (!string.IsNullOrEmpty(role))
-                Bold(UiKit.Label(detail, role, 24)).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(37, -126), new Vector2(-20, -90));
-            if (shown.PassiveIds.Count > 0)
-            {
-                var badge = UiKit.Panel("Passive", detail, new Color(0.24f, 0.24f, 0.26f));
-                badge.rectTransform.PlaceAt(new Vector2(1, 1), new Vector2(-32, -28), new Vector2(46, 46));
-                Bold(UiKit.Label(badge.transform, "패시브", 11, TextAnchor.MiddleCenter)).rectTransform.Fill();
-            }
-
-            var portrait = PortraitCrop.Create(detail, shown.Portrait, shown.PortraitFace, shown.PortraitFaceSize, new Vector2(0.55f, 0.78f), 0.26f,
-                shown.Color * 0.6f);
-            var box = portrait.GetComponent<RectTransform>();
-            box.Place(new Vector2(0, 1), Vector2.one, new Vector2(37, -336), new Vector2(-33, -141));
-            UiKit.Panel("Back", box, new Color(0.2f, 0.2f, 0.21f)).rectTransform.Fill();
-            box.GetChild(box.childCount - 1).SetAsFirstSibling();
-
-            var rows = new List<(string, string)>
-            {
-                ("공격력", shown.Attack.ToString()),
-                ("체력", shown.MaxHp.ToString()),
-                ("이동 범위", shown.MoveTiles.ToString()),
-                ("방어력", shown.Defense.ToString()),
-                ("공격 범위", $"{shown.AttackAreaSize}X{shown.AttackAreaSize}"),
-            };
-            if (shown.PassiveIds.Count > 0) rows.Add(("패시브", string.Join(", ", shown.PassiveIds.Select(GameText.Passive))));
-            for (int i = 0; i < rows.Count; i++)
-            {
-                float top = 352 + i * 36;
-                UiKit.Label(detail, rows[i].Item1, 21).rectTransform.Place(new Vector2(0, 1), Vector2.one, new Vector2(37, -top - 34), new Vector2(-20, -top));
-                UiKit.Label(detail, rows[i].Item2, 21, TextAnchor.MiddleRight).rectTransform
-                    .Place(new Vector2(0, 1), Vector2.one, new Vector2(120, -top - 34), new Vector2(-33, -top));
-            }
+            UnitDetail(detail, shown, open ? shown.RoleName : "<color=#e07070>잠김</color>", shown.PassiveIds.Select(GameText.Passive).ToList(), false,
+                shown.PassiveIds.Count > 0 ? Skin.PassiveIconOf(shown.PassiveIds[0]) : null);
         }
     }
 
@@ -652,6 +805,29 @@ namespace ProjectS.Presentation.Flow
 
             int common = counts.Values.Sum();
             totalText.text = $"덱 {characterCards + common}장  (고유 {characterCards} + 공용 {common})";
+        }
+    }
+
+    /// <summary>
+    /// 몹 정보 창 (스테이지 선택의 몹 정보를 누르면, 2026-12-19 피드백): 캐릭터 편성 창의 가운데 정보 칸과 같은 모양.
+    /// 능력치는 몹 정의의 기본값. 패시브는 발견한 것만 보이고, 발견한 것이 없으면 '?' (6.3 — 없음도 드러내지 않는다).
+    /// </summary>
+    public sealed class MobInfoScreen : FlowScreen
+    {
+        public event Action Back;
+
+        /// <param name="discovered">발견 기록 (플레이어 기준, SaveStore)</param>
+        public static MobInfoScreen Create(UiSkinAsset skin, UnitDefinitionAsset unit, int count, IEnumerable<PassiveDiscoveryKey> discovered)
+        {
+            var screen = new GameObject("MobInfo").AddComponent<MobInfoScreen>();
+            const float w = 402, h = 700;
+            var panel = screen.BuildWindow(skin, "몹 정보", () => screen.Back?.Invoke(), (1920 - w) / 2, (1080 - h) / 2, w, h, titleSize: 36);
+            var detail = At(UiKit.Panel("Detail", panel, new Color(0.1f, 0.1f, 0.11f)).rectTransform, 32, 104, 338, 578);
+            var knownIds = discovered.Where(k => k.UnitDefinitionId == unit.DefinitionId && unit.PassiveIds.Contains(k.PassiveId))
+                .Select(k => k.PassiveId).Distinct().ToList();
+            UnitDetail(detail, unit, $"{GameText.Grade(unit.Grade)}  ×{count}", knownIds.Select(GameText.Passive).ToList(), knownIds.Count == 0,
+                knownIds.Count > 0 ? screen.Skin.PassiveIconOf(knownIds[0]) : null);
+            return screen;
         }
     }
 

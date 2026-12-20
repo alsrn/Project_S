@@ -61,6 +61,12 @@ namespace ProjectS.Presentation.Editor
             ["Common_Counter"] = "common/Default_Counter",
         };
 
+        /// <summary>패시브 ID → 아이콘 (Assets/Art/UI/Passives 아래, 그 패시브를 가진 캐릭터 이름). 패시브가 생기면 줄을 더한다.</summary>
+        private static readonly (string passive, string icon)[] PassiveIcons =
+        {
+            ("frenzy", "Clare"), ("indomitable", "Lian"), ("acute-poison", "Ader"),
+        };
+
         /// <summary>화면 그림 모음의 칸 → 그림 (Assets/Art/UI 아래).</summary>
         private static readonly (string field, string path)[] Skin =
         {
@@ -131,6 +137,9 @@ namespace ProjectS.Presentation.Editor
                 Link(true);
         }
 
+        /// <summary>배치 모드용 (빈 칸만): Unity.exe -batchmode -quit -executeMethod ProjectS.Presentation.Editor.ArtLinker.LinkBatch</summary>
+        public static void LinkBatch() => Link(false);
+
         public static void Link(bool overwrite)
         {
             int changed = 0;
@@ -172,6 +181,7 @@ namespace ProjectS.Presentation.Editor
 
             foreach (var (field, path) in Skin) changed += Set(skin, field, $"{Art}/UI/{path}", overwrite);
             changed += SetFont(skin, $"{Art}/UI/Fonts/SUIT-Bold.otf", overwrite);
+            changed += SetPassiveIcons(skin, overwrite);
 
             var catalog = Load<GameCatalogAsset>($"{Data}/GameCatalog.asset");
             if (catalog != null)
@@ -270,6 +280,31 @@ namespace ProjectS.Presentation.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(skin);
             return 1;
+        }
+
+        /// <summary>패시브 아이콘 표: 없는 패시브는 줄을 더하고, 아이콘 칸이 비었으면(overwrite 면 모두) 채운다.</summary>
+        private static int SetPassiveIcons(UiSkinAsset skin, bool overwrite)
+        {
+            int changed = 0;
+            foreach (var (passive, icon) in PassiveIcons)
+            {
+                string path = $"{Art}/UI/Passives/{icon}.png";
+                var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                if (sprite == null)
+                {
+                    Debug.LogWarning($"[아트 연결] 패시브 아이콘이 없습니다: {path}");
+                    continue;
+                }
+
+                var entry = skin.passiveIcons.FirstOrDefault(e => e != null && e.passiveId == passive);
+                if (entry == null) skin.passiveIcons.Add(entry = new UiSkinAsset.PassiveIcon { passiveId = passive });
+                else if (!overwrite && entry.icon != null) continue;
+                entry.icon = sprite;
+                changed++;
+            }
+
+            if (changed > 0) EditorUtility.SetDirty(skin);
+            return changed;
         }
 
         private static int Set(Object target, string field, string spritePath, bool overwrite)

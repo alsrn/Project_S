@@ -85,6 +85,18 @@ namespace ProjectS.Presentation.Tests
             Assert.That(pivot.x, Is.InRange(0.2f, 0.8f));
         }
 
+        /// <summary>출전할 수 있는 캐릭터의 패시브마다 아이콘이 연결되어 있다 (Project S > 아트 > 데이터에 아트 연결).</summary>
+        [Test]
+        public void CharacterPassives_HaveIcons()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<GameCatalogAsset>("Assets/Data/GameCatalog.asset");
+            Assert.IsNotNull(catalog);
+            Assert.IsNotNull(catalog.UiSkin);
+            foreach (var unit in catalog.Characters.Where(c => c != null))
+            foreach (var passive in unit.PassiveIds)
+                Assert.IsNotNull(catalog.UiSkin.PassiveIconOf(passive), $"{unit.DisplayName} 의 패시브 {passive} 아이콘");
+        }
+
         [Test]
         public void AutoPlacements_InsideDeployZone_NoEnemyTiles_Distinct()
         {

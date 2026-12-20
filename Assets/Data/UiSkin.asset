@@ -63,3 +63,10 @@ MonoBehaviour:
   resultCharacterBack: {fileID: 21300000, guid: 0099bb17a3e4a684aaddb0cac9240c59, type: 3}
   resultObjectiveTitle: {fileID: 21300000, guid: 2f258239978da474db85541c1d44e2e7, type: 3}
   resultObjectiveDone: {fileID: 21300000, guid: 571fc1cd314f8034b86cc4f81671a6f3, type: 3}
+  passiveIcons:
+  - passiveId: frenzy
+    icon: {fileID: 21300000, guid: e1db8d37c8abaa24db1e4754d191fa99, type: 3}
+  - passiveId: indomitable
+    icon: {fileID: 21300000, guid: ee71d110487cdae489b6ac29579a7755, type: 3}
+  - passiveId: acute-poison
+    icon: {fileID: 21300000, guid: a3ef7e5ef47a1d24fb37149c046accc6, type: 3}

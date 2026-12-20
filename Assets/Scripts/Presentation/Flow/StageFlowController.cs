@@ -13,6 +13,8 @@ namespace ProjectS.Presentation.Flow
         StageSelect,
         Party,
         Deck,
+        /// <summary>스테이지 선택 위의 몹 정보 창</summary>
+        MobInfo,
         Placement,
         Battle,
         Settlement,
@@ -40,6 +42,9 @@ namespace ProjectS.Presentation.Flow
         private GameObject popup;
         private int popupClosedFrame = -1;
 
+        /// <summary>캐릭터 편성 창 배치: 게임 데이터 목록의 값으로 시작, 편성 창에서 F3 으로 바꿔 볼 수 있다 (저장 안 됨).</summary>
+        private PartyLayout partyLayout;
+
         public FlowPhase Phase { get; private set; }
 
         public StageFlowController(GameCatalogAsset catalog, CameraRig rig, SaveStore save, bool showQueue, ulong seed)
@@ -49,6 +54,7 @@ namespace ProjectS.Presentation.Flow
             this.save = save;
             this.showQueue = showQueue;
             this.seed = seed;
+            partyLayout = catalog.PartyLayout;
         }
 
         private StageDefinitionAsset Stage => catalog.Stages[stageIndex];
@@ -74,6 +80,7 @@ namespace ProjectS.Presentation.Flow
                 ShowStageSelect();
             };
             screen.CharacterSetup += ShowParty;
+            screen.MobClicked += ShowMob;
             screen.StartBattle += ShowPlacement;
             screen.ToTitle += ShowTitle;
             screen.EscapeBlocked = () => popup != null || Time.frameCount == popupClosedFrame;
@@ -96,9 +103,17 @@ namespace ProjectS.Presentation.Flow
             if (commonDeck.Count == 0) commonDeck = DefaultCommonDeck();
         }
 
-        private void ShowParty()
+        private void ShowParty() => ShowParty(party);
+
+        /// <param name="initial">창에 처음 놓을 출전 인원 (F3 으로 배치를 바꿀 때는 창에서 고르던 인원)</param>
+        private void ShowParty(IEnumerable<UnitDefinitionAsset> initial)
         {
-            var screen = PartyScreen.Create(catalog, stageIndex, party);
+            var screen = PartyScreen.Create(catalog, stageIndex, initial, partyLayout);
+            screen.LayoutToggleRequested += picked =>
+            {
+                partyLayout = partyLayout == PartyLayout.Mockup ? PartyLayout.Reversed : PartyLayout.Mockup;
+                ShowParty(picked);
+            };
             screen.Back += ClosePopup;
             screen.Confirmed += picked =>
             {
@@ -111,6 +126,14 @@ namespace ProjectS.Presentation.Flow
                 ShowDeck();
             };
             OpenPopup(FlowPhase.Party, screen.gameObject);
+        }
+
+        /// <summary>몹 정보 창 (캐릭터 편성 창의 정보 칸 모양). 패시브는 발견 기록으로만 보인다 (6.3).</summary>
+        private void ShowMob(UnitDefinitionAsset unit, int count)
+        {
+            var screen = MobInfoScreen.Create(catalog.UiSkin, unit, count, save.DiscoveredPassives());
+            screen.Back += ClosePopup;
+            OpenPopup(FlowPhase.MobInfo, screen.gameObject);
         }
 
         private void SetParty(List<UnitDefinitionAsset> picked)

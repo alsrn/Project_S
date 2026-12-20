@@ -47,6 +47,11 @@ namespace ProjectS.Presentation.Battle
         private SpriteClip nextLoop;
         private bool clipLoops;
         private float clipTime;
+        private float alpha = 1f;
+        private bool faded;
+
+        /// <summary>가리킨 칸을 가릴 때의 투명도 [임시 연출값].</summary>
+        private const float FadedAlpha = 0.35f;
 
         public UnitId Id { get; private set; }
         public Team Team { get; private set; }
@@ -245,10 +250,31 @@ namespace ProjectS.Presentation.Battle
 
         public void SetAlpha(float alpha)
         {
+            this.alpha = alpha;
             var c = body.color;
-            body.color = new Color(c.r, c.g, c.b, alpha);
+            body.color = new Color(c.r, c.g, c.b, faded ? alpha * FadedAlpha : alpha);
             var r = ring.color;
             ring.color = new Color(r.r, r.g, r.b, alpha);
+        }
+
+        /// <summary>
+        /// 마우스가 가리킨 칸을 이 말 그림이 가리는지 (2026-12-19 피드백 '주변 반투명'): 같은 열의 아래(화면 앞) 줄에 서 있고
+        /// 그림 윗부분이 그 칸에 걸친다. 그림 칸은 좌우에 투명 여백이 있어(128px 칸 = 2타일) 옆 열은 보지 않는다 [임시].
+        /// </summary>
+        public bool Covers(GridCoord tile)
+        {
+            if (!gameObject.activeSelf) return false;
+            var at = transform.position;
+            int x = Mathf.RoundToInt(at.x), y = Mathf.RoundToInt(-at.y);
+            return x == tile.X && y > tile.Y && body.bounds.max.y > BoardView.World(tile).y - 0.3f;
+        }
+
+        /// <summary>그림만 반투명하게 (발밑 고리·HP 바는 그대로). 연출이 정한 투명도에 곱한다.</summary>
+        public void SetFaded(bool value)
+        {
+            if (faded == value) return;
+            faded = value;
+            SetAlpha(alpha);
         }
 
         private void Update()

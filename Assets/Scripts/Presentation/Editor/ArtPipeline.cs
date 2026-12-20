@@ -24,6 +24,7 @@ namespace ProjectS.Presentation.Editor
     ///   ani/dot_ani_{캐릭터}/{이름}_{동작}.png (스프라이트 시트, 128px 칸) → 같은 Anim/{동작}/ 에 칸을 잘라 00, 01 …
     ///     동작: Attack, Hit, Move_Start, Move_Walking(→ MoveLoop), Move_Stop, Skill, Ultimate. 칸은 왼쪽 위부터 가로로 읽고
     ///     빈 칸은 건너뛴다. 시트가 있는 동작은 sp 폴더보다 시트가 이긴다. 프레임 수가 줄면 남는 옛 프레임은 지운다.
+    ///   Passive/{캐릭터 한글 이름}.png              → Art/UI/Passives/{이름}.png (패시브 아이콘, 캐릭터마다 하나)
     ///   규칙에 없는 새 PNG → Art/_Unsorted/(원본 경로). 옮길 곳을 정하면 아래 표에 더한다.
     /// 가져오지 않는 것: PSD 작업 파일, mp4 미리보기, effect(아티스트 확인 중), 맵 오브젝트(참고용),
     ///   01_상세파일/6 card (카드 그림은 Assets/Art/UI/Cards 에서 직접 관리).
@@ -86,6 +87,18 @@ namespace ProjectS.Presentation.Editor
             ["이동/지속"] = "MoveLoop",
             ["이동/종료"] = "MoveStop",
             ["이동/도착"] = "MoveStop",
+        };
+
+        /// <summary>Passive 폴더의 아이콘 파일 이름(한글) → 캐릭터 이름.</summary>
+        private static readonly Dictionary<string, string> PassiveIcons = new Dictionary<string, string>
+        {
+            ["클레어"] = "Clare",
+            ["리안"] = "Lian",
+            ["에더 키리스텔"] = "Ader",
+            ["니카"] = "Nika",
+            ["케이티"] = "Katie",
+            ["카노"] = "Kano",
+            ["멜리디아"] = "Melidia",
         };
 
         /// <summary>ani/dot_ani_{키} 폴더 → 캐릭터 이름.</summary>
@@ -237,6 +250,9 @@ namespace ProjectS.Presentation.Editor
                     return $"{ArtRoot}/Enemies/{mob}/{mob}_{CultureInfo.InvariantCulture.TextInfo.ToTitleCase(dir)}.png";
                 }
             }
+
+            if (parts[0] == "Passive" && parts.Length == 2 && PassiveIcons.TryGetValue(Path.GetFileNameWithoutExtension(parts[1]), out var owner))
+                return $"{ArtRoot}/UI/Passives/{owner}.png";
 
             if (parts[0] == "01_스탠딩 일러스트" && parts.Length == 2 && Standings.TryGetValue(parts[1].ToLowerInvariant(), out var standing))
                 return $"{ArtRoot}/{standing}";

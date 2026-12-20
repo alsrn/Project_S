@@ -67,6 +67,8 @@ namespace ProjectS.Presentation.Battle
         public float FaceSize = 0.1f;
         /// <summary>(이름, 설명)</summary>
         public readonly List<(string name, string description)> Passives = new List<(string, string)>();
+        /// <summary>보이는 패시브의 ID (Passives 와 같은 순서) — 아이콘을 찾는다</summary>
+        public readonly List<string> PassiveIds = new List<string>();
         /// <summary>스택 막대 (이름, 지금, 최대, 색)</summary>
         public readonly List<(string name, int stacks, int max, Color color)> Stacks = new List<(string, int, int, Color)>();
         public bool PassiveUnknown;
@@ -420,9 +422,16 @@ namespace ProjectS.Presentation.Battle
             // 패시브 칸 (chr_info 오른쪽 흰 칸 자리): 패시브 이름, 가리키면 설명
             var passive = UiKit.Panel("Passive", infoGroup, new Color(1f, 1f, 1f, skin.battleUnitPanel != null ? 0.01f : 0.85f));
             UiKit.At(passive.rectTransform, 300, 945, 42, 42);
-            string passiveName = info.Passives.Count > 0 ? info.Passives[0].name + (info.Passives.Count > 1 ? $" +{info.Passives.Count - 1}" : "")
+            // 아이콘이 있으면 아이콘(흰 그림을 흰 칸 위에 보이게 어둡게 물들인다), 없으면 이름 글자
+            var passiveIcon = info.PassiveIds.Count > 0 ? skin.PassiveIconOf(info.PassiveIds[0]) : null;
+            if (passiveIcon != null)
+                UiKit.Picture(passive.transform, passiveIcon, Color.clear).Tint(new Color(0.15f, 0.15f, 0.18f)).rectTransform
+                    .Place(Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
+            string passiveName = info.Passives.Count > 0
+                ? (passiveIcon != null ? "" : info.Passives[0].name) + (info.Passives.Count > 1 ? $" +{info.Passives.Count - 1}" : "")
                 : info.PassiveUnknown ? "?" : "-";
-            var mark = UiKit.Label(passive.transform, passiveName, passiveName.Length > 2 ? 11 : 14, TextAnchor.MiddleCenter, new Color(0.15f, 0.15f, 0.18f));
+            var mark = UiKit.Label(passive.transform, passiveName, passiveName.Length > 2 ? 11 : 14,
+                passiveIcon != null ? TextAnchor.LowerRight : TextAnchor.MiddleCenter, new Color(0.15f, 0.15f, 0.18f));
             mark.fontStyle = FontStyle.Bold;
             mark.lineSpacing = 0.9f;
             mark.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(1, 1), new Vector2(-1, -1));

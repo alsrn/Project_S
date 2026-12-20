@@ -43,6 +43,54 @@ namespace ProjectS.Presentation.Tests
             return launch;
         }
 
+        /// <summary>Open 인 동안만 필수 연출 경계에 도달하는 연출 대역 (이미 시작한 재생도 Open 을 따른다).</summary>
+        private sealed class GatePresenter : IActionPresenter
+        {
+            private sealed class Gated : IPlayback
+            {
+                public GatePresenter Owner;
+                public bool BoundaryReached => Owner.Open;
+            }
+
+            public bool Open = true;
+            public IPlayback Play(ActionInstance action, ResultBundle bundle) => new Gated { Owner = this };
+        }
+
+        /// <summary>
+        /// 적 턴 연출 중에는 플레이어 턴이 아니다 (2026-12-19 피드백 '적 턴에 아군 이동 범위 표시'):
+        /// 적 AI 가 턴 종료·플레이어 턴 시작까지 예약해 예상 장부는 이미 플레이어 턴이지만, 원본이 적 턴인 동안은 조작·표시를 막는다.
+        /// </summary>
+        [Test]
+        public void EnemyTurnPlayback_IsNotPlayerTurn_ThoughProjectionIs()
+        {
+            var gate = new GatePresenter();
+            var log = new Log();
+            var session = new BattleSession(BattleBuilder.Build(Launch(1)), gate, log);
+            var manager = session.Manager;
+            session.Begin();
+            for (int i = 0; i < 10; i++) session.Tick();
+            Assert.IsTrue(session.IsPlayerTurn(manager.Project(Team.Player)), "1턴 플레이어 턴");
+
+            Assert.IsTrue(manager.EndTurn(Team.Player).Accepted);
+            Assert.IsFalse(session.IsPlayerTurn(manager.Project(Team.Player)), "턴 종료를 요청하면 잠긴다");
+
+            Team Shown() => manager.Observe(Team.Player).State.Turn.ActiveTeam;
+            for (int i = 0; i < 20 && Shown() != Team.Enemy; i++) session.Tick();
+            Assert.AreEqual(Team.Enemy, Shown(), "적 턴 시작이 반영된다");
+            Assert.IsFalse(manager.Scheduler.IsIdle, "적 AI 가 같은 Tick 에 행동을 예약했다");
+
+            gate.Open = false;
+            for (int i = 0; i < 5; i++) session.Tick();
+            Assert.AreEqual(Team.Enemy, Shown(), "적 행동 연출 중");
+            Assert.AreEqual(Team.Player, manager.Project(Team.Player).State.Turn.ActiveTeam, "예상은 이미 다음 플레이어 턴");
+            Assert.IsFalse(session.IsPlayerTurn(manager.Project(Team.Player)), "적 턴 연출 중에는 조작할 수 없다");
+
+            gate.Open = true;
+            for (int i = 0; i < 20 && !manager.Scheduler.IsIdle; i++) session.Tick();
+            Assert.IsTrue(session.IsPlayerTurn(manager.Project(Team.Player)), "적 턴이 다 반영되면 다시 플레이어 턴");
+            CollectionAssert.IsEmpty(log.Errors);
+        }
+
         [Test]
         public void StageOne_PlaysToTheEnd_WithoutErrors()
         {

@@ -21,6 +21,8 @@ namespace ProjectS.Presentation.Battle
         Deploy,
         /// <summary>이미 고른 대상</summary>
         Chosen,
+        /// <summary>가리킨 칸에 범위 효과를 쓰면 맞을 칸 (포격 등)</summary>
+        Area,
     }
 
     /// <summary>기술 완성본용 그림: 흰 사각형·원 스프라이트를 코드로 만든다. 아트가 들어오면 이 자리를 바꾼다.</summary>
@@ -199,10 +201,12 @@ namespace ProjectS.Presentation.Battle
             return coord.X >= 0 && coord.Y >= 0 && coord.X < Width && coord.Y < Height;
         }
 
+        /// <summary>가리킨 칸 표시. 그 칸을 가리는 앞 줄 말은 반투명하게 한다 (UnitView.Covers).</summary>
         public void SetHover(GridCoord? c)
         {
             hover.enabled = c.HasValue;
             if (c.HasValue) hover.transform.position = World(c.Value);
+            foreach (var view in units.Values) view.SetFaded(c.HasValue && view.Covers(c.Value));
         }
 
         public void SetMarks(IReadOnlyDictionary<GridCoord, TileMark> wanted)
@@ -225,6 +229,7 @@ namespace ProjectS.Presentation.Battle
             TileMark.Target => new Color(1f, 0.3f, 0.25f, 0.55f),
             TileMark.Deploy => new Color(0.4f, 0.9f, 1f, 0.3f),
             TileMark.Chosen => new Color(1f, 0.9f, 0.2f, 0.6f),
+            TileMark.Area => new Color(1f, 0.35f, 0.3f, 0.35f),
             _ => Color.clear,
         };
 

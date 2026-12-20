@@ -83,6 +83,9 @@ namespace ProjectS.Presentation.Battle
         private readonly List<CardId> handOrder = new List<CardId>();
         private Team? pendingTurnFocus = Team.Player;
 
+        /// <summary>이번 프레임에 플레이어가 조작할 수 있는지 (BattleSession.IsPlayerTurn, 전투가 끝나지 않음). 적 턴 연출 중에는 false.</summary>
+        private bool controllable;
+
         /// <summary>고른 카드를 버릴지 확인하는 중 ('버리기'를 한 번 누름).</summary>
         private bool discarding;
 
@@ -189,6 +192,14 @@ namespace ProjectS.Presentation.Battle
             var snapshot = session.Display.Snapshot(Team.Player);
             var projected = session.Manager.Project(Team.Player);
             board.Sync(snapshot, built);
+            controllable = !session.IsOver && session.IsPlayerTurn(projected);
+            if (!controllable)
+            {
+                // 턴 종료 전에 찍어 둔 경유지·카드가 적 턴 중에 Enter 로 예약되지 않게
+                waypoints.Clear();
+                if (armed.IsValid) Disarm();
+                redeploying = UnitId.None;
+            }
 
             if (armed.IsValid && !session.Hand().Contains(armed)) Disarm();
             if (selected.IsValid && snapshot.TryGetUnit(selected, out var sel) && sel.IsDefeated) selected = UnitId.None;
@@ -200,6 +211,7 @@ namespace ProjectS.Presentation.Battle
             }
 
             if (!session.IsOver) HandleInput(snapshot, projected);
+            else board.SetHover(null);
             board.SetMarks(session.IsOver ? null : Marks(snapshot, projected));
             UpdateMovePreview(snapshot, projected);
 
@@ -230,7 +242,7 @@ namespace ProjectS.Presentation.Battle
                 if (enter && waypoints.Count > 0) ConfirmMove(projected);
                 else if (enter && armed.IsValid && discarding && !hud.MenuShown) OnDiscardClicked();
                 else if (enter && armed.IsValid && !hud.MenuShown) ConfirmArmed(projected);
-                else if (enter && !armed.IsValid && !hud.MenuShown && session.IsPlayerTurn(projected)) OnEndTurn();
+                else if (enter && !armed.IsValid && !hud.MenuShown && controllable) OnEndTurn();
 
                 // 숫자 키 1~9 = 패의 그 자리 카드 (시안의 카드 위 숫자)
                 for (int i = 0; i < 9 && i < handOrder.Count; i++)
@@ -265,7 +277,7 @@ namespace ProjectS.Presentation.Battle
 
         private void ClickBoard(GridCoord c, DisplaySnapshot snapshot, ProjectedState projected)
         {
-            if (IsMovable(selected, snapshot) && session.IsPlayerTurn(projected))
+            if (IsMovable(selected, snapshot) && controllable)
             {
                 if (waypoints.Count > 0 && waypoints[waypoints.Count - 1] == c)
                 {
@@ -366,7 +378,8 @@ namespace ProjectS.Presentation.Battle
 
         private void OnCardClicked(CardId card)
         {
-            if (session.IsOver) return;
+            // 적 턴 연출 중에는 카드를 고르지 않는다 (예상은 이미 다음 플레이어 턴이라 막지 않으면 예약된다)
+            if (!controllable) return;
             var projected = session.Manager.Project(Team.Player);
             if (armed == card && discarding)
             {
@@ -514,7 +527,7 @@ namespace ProjectS.Presentation.Battle
 
         private void OnEndTurn()
         {
-            if (session.IsOver) return;
+            if (!controllable) return;
             var result = session.Manager.EndTurn(Team.Player);
             if (result.Accepted) Disarm();
         }
@@ -530,7 +543,7 @@ namespace ProjectS.Presentation.Battle
 
         private void OnRedeployClicked(UnitId unit)
         {
-            if (session.IsOver) return;
+            if (!controllable) return;
             if (redeploying == unit)
             {
                 redeploying = UnitId.None;
@@ -640,7 +653,7 @@ namespace ProjectS.Presentation.Battle
         private Dictionary<GridCoord, TileMark> Marks(DisplaySnapshot snapshot, ProjectedState projected)
         {
             var marks = new Dictionary<GridCoord, TileMark>();
-            if (!session.IsPlayerTurn(projected)) return marks;
+            if (!controllable) return marks;
 
             if (redeploying.IsValid)
             {
@@ -648,85 +661,7 @@ namespace ProjectS.Presentation.Battle
                 return marks;
             }
 
-            if (armed.IsValid)
-            {
-                if (discarding || !session.TryGetCard(projected.State, armed, out var action, out var caster)) return marks;
-                var steps = action.Card.Skill.Steps;
-                foreach (var t in chosen.Where(t => t.Kind == TargetKind.Unit))
-                    if (snapshot.TryGetUnit(t.Unit, out var u) && u.ProjectedPosition.HasValue) marks[u.ProjectedPosition.Value] = TileMark.Chosen;
-                foreach (var t in chosen.Where(t => t.Kind == TargetKind.Tile)) marks[t.Coord] = TileMark.Chosen;
-                if (chosen.Count >= steps.Count) return marks;
-
-                var step = steps[chosen.Count];
-                if (step.Choice == TargetChoice.HandCard) return marks;
-                // 줄 방향 고르기: 가리키는 칸이 줄 위면 그 줄 전체를 칠한다 (기총 난사)
-                if (step.Range == RangeBasis.SameLineAsStep && chosen.Count > step.FromStep && hovered.HasValue)
-                {
-                    var origin = chosen[step.FromStep].Coord;
-                    var h = hovered.Value;
-                    if (h != origin && (h.X == origin.X || h.Y == origin.Y))
-                    {
-                        for (int y = 0; y < board.Height; y++)
-                        for (int x = 0; x < board.Width; x++)
-                        {
-                            var c = new GridCoord(x, y);
-                            if (LineFixedDamageEffect.OnLine(origin, h, c)) marks[c] = TileMark.Target;
-                        }
-
-                        return marks;
-                    }
-                }
-                var range = action.StepRange(projected, Team.Player, caster, chosen);
-                if (step.Choice == TargetChoice.Path)
-                {
-                    foreach (var c in range) marks[c] = TileMark.Reach;
-                    if (hovered.HasValue && action.SuggestPath(projected, Team.Player, caster, chosen, hovered.Value) is { } path)
-                        foreach (var c in path) marks[c] = TileMark.Path;
-                    return marks;
-                }
-
-                // 거리 제한이 없는 단계: 맵 전체 대신 유닛(과 벽)이 있는 칸만 칠한다 — 유닛을 고르는 단계는 고를 수 있는 대상만,
-                // 타일을 고르는 단계(포격·기총 난사)는 아군·적 유닛의 칸. 타일 단계는 빈 칸도 그대로 고를 수 있다.
-                if (step.Range == RangeBasis.None)
-                {
-                    var spots = snapshot.Units.Where(u => !u.IsDefeated)
-                        .Select(u => u.ProjectedDefeated ? u.Position : u.ProjectedPosition)
-                        .Where(p => p.HasValue).Select(p => p.Value).ToList();
-                    if (step.PicksMapObject)
-                        spots.AddRange(snapshot.MapObjects.Where(o => !o.IsTrap && !o.ProjectedDestroyed && o.Position.HasValue)
-                            .Select(o => o.Position.Value));
-                    foreach (var c in spots.Distinct())
-                    {
-                        if (step.Choice == TargetChoice.Tile)
-                        {
-                            marks[c] = TileMark.Target;
-                            continue;
-                        }
-
-                        foreach (var candidate in Candidates(step, c, snapshot))
-                            if (action.CheckPartial(projected, armed, caster, Team.Player, chosen.Append(candidate).ToList()).IsOk)
-                            {
-                                marks[c] = TileMark.Target;
-                                break;
-                            }
-                    }
-
-                    return marks;
-                }
-
-                foreach (var c in range)
-                {
-                    marks[c] = TileMark.Range;
-                    foreach (var candidate in Candidates(step, c, snapshot))
-                        if (action.CheckPartial(projected, armed, caster, Team.Player, chosen.Append(candidate).ToList()).IsOk)
-                        {
-                            marks[c] = TileMark.Target;
-                            break;
-                        }
-                }
-
-                return marks;
-            }
+            if (armed.IsValid) return WithAreaPreview(CardMarks(snapshot, projected), snapshot, projected);
 
             if (!IsMovable(selected, snapshot)) return marks;
             var reach = PlanReach(projected);
@@ -738,13 +673,124 @@ namespace ProjectS.Presentation.Battle
             return marks;
         }
 
+        /// <summary>고른 카드의 칸 표시: 고른 대상, 지금 단계의 거리 조건·고를 수 있는 대상.</summary>
+        private Dictionary<GridCoord, TileMark> CardMarks(DisplaySnapshot snapshot, ProjectedState projected)
+        {
+            var marks = new Dictionary<GridCoord, TileMark>();
+            if (discarding || !session.TryGetCard(projected.State, armed, out var action, out var caster)) return marks;
+            var steps = action.Card.Skill.Steps;
+            foreach (var t in chosen.Where(t => t.Kind == TargetKind.Unit))
+                if (snapshot.TryGetUnit(t.Unit, out var u) && u.ProjectedPosition.HasValue) marks[u.ProjectedPosition.Value] = TileMark.Chosen;
+            foreach (var t in chosen.Where(t => t.Kind == TargetKind.Tile)) marks[t.Coord] = TileMark.Chosen;
+            if (chosen.Count >= steps.Count) return marks;
+
+            var step = steps[chosen.Count];
+            if (step.Choice == TargetChoice.HandCard) return marks;
+            // 줄 방향 고르기: 가리키는 칸이 줄 위면 그 줄 전체를 칠한다 (기총 난사)
+            if (step.Range == RangeBasis.SameLineAsStep && chosen.Count > step.FromStep && hovered.HasValue)
+            {
+                var origin = chosen[step.FromStep].Coord;
+                var h = hovered.Value;
+                if (h != origin && (h.X == origin.X || h.Y == origin.Y))
+                {
+                    for (int y = 0; y < board.Height; y++)
+                    for (int x = 0; x < board.Width; x++)
+                    {
+                        var c = new GridCoord(x, y);
+                        if (LineFixedDamageEffect.OnLine(origin, h, c)) marks[c] = TileMark.Target;
+                    }
+
+                    return marks;
+                }
+            }
+            var range = action.StepRange(projected, Team.Player, caster, chosen);
+            if (step.Choice == TargetChoice.Path)
+            {
+                foreach (var c in range) marks[c] = TileMark.Reach;
+                if (hovered.HasValue && action.SuggestPath(projected, Team.Player, caster, chosen, hovered.Value) is { } path)
+                    foreach (var c in path) marks[c] = TileMark.Path;
+                return marks;
+            }
+
+            // 거리 제한이 없는 단계: 맵 전체 대신 유닛(과 벽)이 있는 칸만 칠한다 — 유닛을 고르는 단계는 고를 수 있는 대상만,
+            // 타일을 고르는 단계(포격·기총 난사)는 아군·적 유닛의 칸. 타일 단계는 빈 칸도 그대로 고를 수 있다.
+            if (step.Range == RangeBasis.None)
+            {
+                var spots = snapshot.Units.Where(u => !u.IsDefeated)
+                    .Select(u => u.ProjectedDefeated ? u.Position : u.ProjectedPosition)
+                    .Where(p => p.HasValue).Select(p => p.Value).ToList();
+                if (step.PicksMapObject)
+                    spots.AddRange(snapshot.MapObjects.Where(o => !o.IsTrap && !o.ProjectedDestroyed && o.Position.HasValue)
+                        .Select(o => o.Position.Value));
+                foreach (var c in spots.Distinct())
+                {
+                    if (step.Choice == TargetChoice.Tile)
+                    {
+                        marks[c] = TileMark.Target;
+                        continue;
+                    }
+
+                    foreach (var candidate in Candidates(step, c, snapshot))
+                        if (action.CheckPartial(projected, armed, caster, Team.Player, chosen.Append(candidate).ToList()).IsOk)
+                        {
+                            marks[c] = TileMark.Target;
+                            break;
+                        }
+                }
+
+                return marks;
+            }
+
+            foreach (var c in range)
+            {
+                marks[c] = TileMark.Range;
+                foreach (var candidate in Candidates(step, c, snapshot))
+                    if (action.CheckPartial(projected, armed, caster, Team.Player, chosen.Append(candidate).ToList()).IsOk)
+                    {
+                        marks[c] = TileMark.Target;
+                        break;
+                    }
+            }
+
+            return marks;
+        }
+
+        /// <summary>
+        /// 범위 효과 미리보기 (포격 등, 2026-12-19 피드백): 범위 효과의 기준 칸을 고르는 단계에서 고를 수 있는 칸을 가리키면,
+        /// 그 칸을 가운데로 맞을 N×N 칸을 칠하고 그 안에 (예상 위치로) 서 있는 유닛 칸은 진하게.
+        /// 모양은 실행과 같은 TargetEvaluator.IsInAttackArea. 진영 조건은 따지지 않는다 — 포격처럼 아군도 맞는 카드가 있다.
+        /// </summary>
+        private Dictionary<GridCoord, TileMark> WithAreaPreview(Dictionary<GridCoord, TileMark> marks, DisplaySnapshot snapshot,
+            ProjectedState projected)
+        {
+            if (discarding || !hovered.HasValue || !session.TryGetCard(projected.State, armed, out var action, out var caster)) return marks;
+            var steps = action.Card.Skill.Steps;
+            int index = chosen.Count;
+            if (index >= steps.Count || steps[index].Choice != TargetChoice.Tile) return marks;
+            int size = action.Card.Skill.Effects.OfType<AreaEffect>().Where(e => e.TileStep == index).Select(e => e.Size).DefaultIfEmpty(0).Max();
+            var center = hovered.Value;
+            if (size < 1 || !action.CheckPartial(projected, armed, caster, Team.Player, chosen.Append(TargetRef.ForTile(center)).ToList()).IsOk)
+                return marks;
+
+            var occupied = new HashSet<GridCoord>(snapshot.Units.Where(u => !u.ProjectedDefeated && u.ProjectedPosition.HasValue)
+                .Select(u => u.ProjectedPosition.Value));
+            for (int y = 0; y < board.Height; y++)
+            for (int x = 0; x < board.Width; x++)
+            {
+                var c = new GridCoord(x, y);
+                if (TargetEvaluator.IsInAttackArea(center, size, c)) marks[c] = occupied.Contains(c) ? TileMark.Target : TileMark.Area;
+            }
+
+            return marks;
+        }
+
         /// <summary>
         /// 이동 예약 미리보기 (경유지를 찍고 확정 전): 출발 칸 → 경유지(→ 가리키는 칸) 점선, 마지막 경유지에 반투명 말(이동 애니메이션),
         /// 그 자리에서의 공격 범위 (적이 서 있을 칸은 진하게). 경유지가 없으면 가리키는 칸까지의 점선만.
         /// </summary>
         private void UpdateMovePreview(DisplaySnapshot snapshot, ProjectedState projected)
         {
-            if (session.IsOver || armed.IsValid || !IsMovable(selected, snapshot) || !session.IsPlayerTurn(projected) ||
+            if (!controllable || armed.IsValid || !IsMovable(selected, snapshot) ||
                 !snapshot.TryGetUnit(selected, out var unit) || !unit.ProjectedPosition.HasValue)
             {
                 board.SetMovePreview(null, null, null, null);
@@ -787,7 +833,8 @@ namespace ProjectS.Presentation.Battle
         private void RefreshHud(DisplaySnapshot snapshot, ProjectedState projected, float dt)
         {
             var stage = built.Stage;
-            var turn = projected.State.Turn;
+            // 턴 표시는 원본(화면에 반영된 턴) 기준 — 예상은 적 턴 연출 중에도 이미 다음 플레이어 턴이다
+            var turn = session.Manager.Observe(Team.Player).State.Turn;
             var spKey = ResourceKey.ForTeam(ResourceKind.Sp, Team.Player);
             var sp = snapshot.GetResource(spKey);
             int defeated = built.Enemies.Count(id => snapshot.TryGetUnit(id, out var e) && e.IsDefeated);
@@ -799,7 +846,7 @@ namespace ProjectS.Presentation.Battle
             hud.SetSp(sp.Available, stage.SpMax, SpAfterArmed(projected, sp.Available, stage.SpMax));
             hud.SetMoveHint(waypoints.Count > 0);
 
-            bool playerTurn = session.IsPlayerTurn(projected) && !session.IsOver;
+            bool playerTurn = controllable;
             hud.SetTargetHint(playerTurn ? TargetHint(projected) : null);
             hud.SetDiscard(playerTurn && armed.IsValid, discarding);
             hud.SetRedeploy(RedeployButtons(projected, playerTurn));
@@ -911,6 +958,7 @@ namespace ProjectS.Presentation.Battle
                 PassiveUnknown = !ally && detail.PassiveIds.Count == 0,
             };
             panel.Passives.AddRange(detail.PassiveIds.Select(p => (GameText.Passive(p), GameText.PassiveDescription(p))));
+            panel.PassiveIds.AddRange(detail.PassiveIds);
             foreach (var g in detail.StackGauges)
                 panel.Stacks.Add((g.FromPassive ? GameText.Passive(g.Id) : GameText.Status(g.Id, session.Manager.Passives), g.Stacks, g.Max,
                     GameText.StackColor(g.Id)));

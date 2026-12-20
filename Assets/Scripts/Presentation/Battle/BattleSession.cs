@@ -83,7 +83,13 @@ namespace ProjectS.Presentation.Battle
             return action != null;
         }
 
-        public bool IsPlayerTurn(ProjectedState projected) => projected.State.Turn.ActiveTeam == Team.Player;
+        /// <summary>
+        /// 플레이어가 조작할 수 있는 턴: 원본(화면에 반영된 턴)과 예상 장부가 모두 플레이어 턴.
+        /// 적 AI 는 턴 종료·플레이어 턴 시작까지 한꺼번에 예약하므로, 적 턴 연출 중에는 예상만 플레이어 턴이다 → false (2026-12-19 피드백).
+        /// 턴 종료를 요청한 뒤에는 예상이 적 턴이라 false (턴 잠금).
+        /// </summary>
+        public bool IsPlayerTurn(ProjectedState projected) =>
+            projected.State.Turn.ActiveTeam == Team.Player && Manager.Observe(Team.Player).State.Turn.ActiveTeam == Team.Player;
 
         /// <summary>패에 있는 카드 (예약된 카드는 이미 패를 떠났다, 9.1).</summary>
         public IReadOnlyList<CardId> Hand() => Manager.Observe(Team.Player).State.Cards.Zone(CardZone.Hand).ToList();

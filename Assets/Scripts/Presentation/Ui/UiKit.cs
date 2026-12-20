@@ -181,6 +181,13 @@ namespace ProjectS.Presentation.Ui
             return button;
         }
 
+        /// <summary>그림 색을 곱한다 (흰 아이콘을 원하는 색으로).</summary>
+        public static Image Tint(this Image image, Color color)
+        {
+            if (image.sprite != null) image.color = color;
+            return image;
+        }
+
         /// <summary>그림이 있으면 그림, 없으면 색 칸.</summary>
         public static Image Picture(Transform parent, Sprite sprite, Color fallback)
         {
